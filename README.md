@@ -6,6 +6,17 @@ Takara-Hako ("treasure box" in Japanese) encrypts a short message or small file 
 
 It is a single HTML file that you download and open in your browser. It is for small, important things, up to 1,024 bytes: a note to your family, the key points of a will, a hint that leads to something else.
 
+> [!CAUTION]
+> **Known problem in 1.0.0: do not use "Get your reserve funds back" while a seal is unfinished.**
+>
+> If the writing to the blockchain stopped partway, that button can spend the money the remaining writes depend on. The box then **cannot be completed, and the 24 words alone can no longer open it.** The app does not warn you about this.
+>
+> - Use the button only after sealing is complete (6 confirmations) and you have opened the box once with the 24 words.
+> - If sealing stopped partway, choose **Need help?** → **Check sealing status / resume sending** and load your send backup file.
+> - If you have already used the button on an unfinished box, keep the send backup file and the 24 words. If the file is complete, the contents can still be read from it with the [recovery tool](format/tool/takara_recover.py) (`recover --raw`).
+>
+> Boxes that finished sealing are not affected. A fix is being prepared.
+
 > [!WARNING]
 > **Read this before you seal anything.**
 >
