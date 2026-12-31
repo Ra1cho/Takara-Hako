@@ -1,0 +1,5 @@
+# 改行を LF に統一する（Windows でもビルドの SHA-256 が一致するように。N-01）
+# Normalize line endings to LF (so the build SHA-256 matches on Windows too. N-01)
+* text=auto eol=lf
+*.png binary
+*.pyc binary

@@ -1,0 +1,41 @@
+{
+  "name": "takara-hako",
+  "version": "1.0.0",
+  "description": "Takara-hako 1.0: Deterministic Single-Chain Bitcoin Digital Vault (Format 1)",
+  "license": "MIT",
+  "author": "Ra1cho",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "license:apply": "node scripts/license-headers.mjs",
+    "license:check": "node scripts/license-headers.mjs --check",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && node scripts/build-single-html.mjs",
+    "build:test": "tsc --noEmit && node scripts/build-single-html.mjs --test-build",
+    "build:public": "tsc --noEmit && node scripts/build-single-html.mjs --public && node scripts/build-single-html.mjs --public --test-build",
+    "test": "vitest run",
+    "test:unit": "vitest run test/unit test/property test/vectors",
+    "test:fake": "vitest run test/fake",
+    "test:g1": "npm run typecheck && vitest run test/unit test/property test/vectors test/fake test/nonfunctional && npm run build && vitest run test/nonfunctional/build_gates.test.ts",
+    "vectors:gen": "python test/vectors/gen/generate_vectors.py",
+    "test:e2e": "npm run build && npm run build:test && npm run build:public && playwright test",
+    "test:regtest": "vitest run --config vitest.regtest.config.ts",
+    "test:firefox": "npm run build && npm run build:test && node scripts/build-b08-page.mjs && vitest run --config vitest.firefox.config.ts"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0",
+    "@scure/base": "1.2.6",
+    "@scure/bip39": "1.6.0",
+    "@scure/btc-signer": "1.8.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "fast-check": "3.22.0",
+    "typescript": "5.7.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

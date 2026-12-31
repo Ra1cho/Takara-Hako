@@ -1,0 +1,29 @@
+# 依存とビルド成果物（dist は `npm run build` で再現できる。N-01）
+# Dependencies and build output (dist can be reproduced with `npm run build`. N-01)
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# 画面から保存した署名済み TX のバックアップ
+# Backups of signed TXs saved from the UI
+*.thtxs.txt
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# 環境・エディタ
+# Environment and editors
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Playwright（B 系）の実行結果
+# Playwright (group B) results
+test-results/
+playwright-report/
+test/reports/e2e-results.json
+test/reports/regtest-observations.json

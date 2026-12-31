@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Ra1cho -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
+<title data-i18n="page.01">宝箱 Takara-Hako 1.0</title>
+<style>
+:root{
+  --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --sub:#5b6168; --line:#e2ded5;
+  --accent:#a8731a; --accent-soft:#f6ead2; --done:#2f7d4f; --done-soft:#e3f1e8;
+  --warn:#b4471f; --warn-soft:#fbe9e1; --wait:#3a64a8; --wait-soft:#e5ecf8;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP","WenQuanYi Zen Hei",sans-serif;line-height:1.7}
+#test-banner{background:#c00;color:#fff;text-align:center;padding:.2rem;font-weight:700;font-size:13px}
+header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top{max-width:960px;margin:0 auto;padding:12px 20px 4px;display:flex;align-items:center;gap:16px;position:relative}
+.logo{font-weight:700;font-size:20px;letter-spacing:.05em;white-space:nowrap}
+.logo small{font-weight:400;color:var(--sub);font-size:12px;margin-left:6px}
+.modes{margin-left:auto;display:flex;background:#efebe3;border-radius:999px;padding:3px}
+.modes button{border:0;background:none;padding:6px 16px;border-radius:999px;font:inherit;font-size:14px;cursor:pointer;color:var(--sub)}
+.modes button.on{background:var(--card);color:var(--ink);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.modes button:disabled{cursor:not-allowed;opacity:.6}
+.help{font:inherit;font-size:13px;color:var(--sub);text-decoration:underline;cursor:pointer;margin-left:8px;border:0;background:none;white-space:nowrap}
+.help-menu{position:absolute;right:20px;top:52px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.12);padding:6px;z-index:10;min-width:260px}
+.help-menu button{display:block;width:100%;text-align:left;font:inherit;font-size:14px;border:0;background:none;padding:8px 12px;border-radius:6px;cursor:pointer}
+.help-menu button:hover{background:#f3f0ea}
+.help-menu small{display:block;color:var(--sub);font-size:12px}
+
+/* ステージ表示 */
+/* Stage display */
+.stages{max-width:960px;margin:0 auto;padding:8px 20px 12px;display:flex;gap:0;list-style:none}
+.stages li{flex:1;position:relative;text-align:center;font-size:12px;color:var(--sub);padding-top:2px}
+.stages li::before{content:"";position:absolute;top:17px;left:-50%;width:100%;height:3px;background:var(--line);z-index:0}
+.stages li:first-child::before{display:none}
+.stages li.done::before,.stages li.now::before{background:var(--done)}
+.dot{position:relative;z-index:1;display:inline-flex;width:32px;height:32px;border-radius:50%;align-items:center;justify-content:center;
+  background:var(--card);border:2px solid var(--line);font-weight:700;font-size:14px;color:var(--sub)}
+.stages li.done .dot{background:var(--done);border-color:var(--done);color:#fff}
+.stages li.now .dot{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 0 0 5px var(--accent-soft)}
+.stages li.now .dot.waiting{background:var(--wait);border-color:var(--wait);box-shadow:0 0 0 5px var(--wait-soft)}
+.sname{display:block;margin-top:4px;font-size:13px;line-height:1.3}
+.stages li.now .sname{color:var(--ink);font-weight:700}
+.stime{display:block;font-size:11px;color:#8a8f95}
+.stages li.now .stime{color:var(--accent)}
+.stages li.now.wait .stime{color:var(--wait)}
+.nowline{max-width:960px;margin:0 auto;padding:0 20px 10px;display:flex;gap:12px;align-items:center;font-size:13px;flex-wrap:wrap}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.pill.work{background:var(--accent-soft);color:var(--accent)}
+.pill.wait{background:var(--wait-soft);color:var(--wait)}
+.remain{margin-left:auto;color:var(--sub)}
+.compact{display:none}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.bar.wait i{background:var(--wait)}
+.compact-label{font-size:13px;font-weight:700;margin-top:4px}
+@media (max-width:640px){
+  .stages{display:none}
+  .compact{display:block;max-width:960px;margin:0 auto;padding:4px 20px 8px}
+  .modes button{padding:6px 10px}
+  .top{gap:4px 8px;padding:10px 12px 4px;flex-wrap:wrap}
+  .help{margin-left:0;font-size:12px}
+  .logo small{display:none}
+  .help-menu{right:8px;left:8px}
+  .nowline{padding:0 12px 8px;gap:8px}
+  .nowline>b{display:none}
+  .compact{padding:4px 12px 6px}
+}
+
+main{max-width:760px;margin:24px auto 60px;padding:0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px 28px;margin-bottom:16px}
+@media (max-width:640px){.card{padding:18px 16px}}
+h2{margin:0 0 4px;font-size:22px}
+.lead{color:var(--sub);margin:0 0 18px}
+h3{font-size:16px;margin:20px 0 8px}
+label.f{display:block;font-weight:700;margin:14px 0 6px}
+textarea,input[type=text],select{width:100%;font:inherit;padding:10px 12px;border:1px solid #cfcac0;border-radius:8px;background:#fffdf9}
+textarea{height:120px;resize:vertical}
+textarea:disabled,input:disabled{opacity:.6}
+.counter{text-align:right;font-size:12px;color:var(--sub)}
+.counter.over{color:var(--warn);font-weight:700}
+.choice{display:flex;gap:12px;flex-wrap:wrap}
+.opt{flex:1;min-width:220px;border:2px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;display:block;position:relative}
+.opt input{position:absolute;opacity:0;pointer-events:none}
+.opt.on,.opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.opt:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.opt b{display:block}
+.opt span{font-size:13px;color:var(--sub)}
+.opt .rec{display:inline-block;margin-left:6px;font-size:11px;background:var(--wait-soft);color:var(--wait);border-radius:999px;padding:0 8px;font-weight:700}
+.btns{display:flex;gap:10px;justify-content:flex-end;margin-top:22px;flex-wrap:wrap;align-items:center}
+.btns.left{justify-content:flex-start;margin-top:8px}
+.btn{font:inherit;font-weight:700;padding:10px 22px;border-radius:10px;border:1px solid #cfcac0;background:#fff;cursor:pointer;color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.ghost{border:0;background:none;color:var(--sub);font-weight:400;text-decoration:underline}
+.btn.small{padding:6px 14px;font-size:14px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.note{font-size:13px;border-radius:8px;padding:10px 14px;margin:12px 0}
+.note.warn{background:var(--warn-soft);color:#7a2e12}
+.note.info{background:var(--wait-soft);color:#24406e}
+.note.ok{background:var(--done-soft);color:#1f5535}
+.msg{white-space:pre-wrap;font-size:14px;border-radius:8px;margin:12px 0}
+.msg:empty{display:none}
+.msg.info{background:#f3f0ea;padding:10px 14px}
+.msg.ok{background:var(--done-soft);color:#1f5535;padding:10px 14px}
+.msg.warn{background:var(--warn-soft);color:#7a2e12;padding:10px 14px}
+.msg.err{background:var(--warn-soft);color:#7a2e12;padding:10px 14px;border-left:4px solid var(--warn)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;font-size:14px;margin:0}
+.kv dt{color:var(--sub)}
+.kv dd{margin:0}
+details{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px;font-size:14px}
+summary{cursor:pointer;color:var(--sub)}
+.sub-steps{display:flex;gap:8px;margin:4px 0 16px;font-size:13px;flex-wrap:wrap}
+.sub-steps span{padding:3px 12px;border-radius:999px;background:#efebe3;color:var(--sub)}
+.sub-steps span.on{background:var(--accent);color:#fff;font-weight:700}
+.sub-steps span.ok{background:var(--done-soft);color:var(--done)}
+.words{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.words .w{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-family:Consolas,ui-monospace,monospace;font-size:15px;background:#fffdf9}
+.words .w::before{content:attr(data-n);display:inline-block;width:26px;color:#a49e93;font-size:12px;-webkit-user-select:none;user-select:none}
+.words.input label{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:#fffdf9}
+.words.input label span{width:24px;flex:none;color:#a49e93;font-size:12px}
+.words.input input{border:0;background:none;padding:6px 0;width:100%;font:inherit;font-family:Consolas,ui-monospace,monospace;font-size:15px;min-width:0}
+.words.input label.ok{border-color:var(--done);background:var(--done-soft)}
+.words.input label.bad{border-color:var(--warn)}
+@media (max-width:640px){.words{grid-template-columns:repeat(2,1fr)}}
+.pay{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.qr{width:180px;height:180px;flex:none;border:1px solid var(--line);border-radius:8px;padding:6px;background:#fff}
+.qr svg{width:100%;height:100%;display:block}
+.amount{font-size:26px;font-weight:700;letter-spacing:.02em}
+.addr{font-family:Consolas,ui-monospace,monospace;font-size:13px;word-break:break-all;background:#f3f0ea;padding:6px 8px;border-radius:6px}
+.status{display:flex;align-items:center;gap:10px;font-weight:700;margin-top:16px}
+.status:empty{display:none}
+.spin{flex:none;width:16px;height:16px;border:3px solid var(--wait-soft);border-top-color:var(--wait);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.blocks{display:flex;gap:8px;margin:16px 0}
+.blocks i{flex:1;height:38px;border-radius:6px;background:#efebe3;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;color:var(--sub)}
+.blocks i.ok{background:var(--done);color:#fff}
+.big{font-size:30px;font-weight:700}
+.prog{height:10px;background:#efebe3;border-radius:5px;overflow:hidden;margin:8px 0}
+.prog i{display:block;height:100%;width:0;background:var(--done);transition:width .3s}
+.todo{list-style:none;padding:0;margin:0}
+.todo li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.todo li:last-child{border:0}
+.todo .ic{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+.todo .ic.ok{background:var(--done-soft);color:var(--done)}
+.todo li>div{flex:1;min-width:200px}
+.todo small{color:var(--sub);display:block}
+.fineprint{font-size:12px;color:var(--sub)}
+.filepick{display:inline-block;color:var(--ink);text-decoration:underline;cursor:pointer}
+.filepick input{position:absolute;opacity:0;width:1px;height:1px}
+.check{display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:10px 0;cursor:pointer}
+.check input{margin-top:6px}
+.faucets{margin:0;padding-left:1.2em}
+.faucets li{margin:2px 0}
+.faucets a{color:var(--wait)}
+code{font-family:Consolas,ui-monospace,monospace;font-size:.92em;word-break:break-all}
+#reset-area{text-align:right;margin-top:-6px}
+#print-words{display:none}
+#print-words ol{columns:2;font-family:ui-monospace,monospace;font-size:14pt;line-height:1.9}#print-words p{font-size:11pt}
+@media print{body>*{display:none!important}body>#print-words{display:block!important}}
+</style>
+</head>
+<body>
+<div id="test-banner" hidden>TEST BUILD</div>
+<header>
+  <div class="top">
+    <div class="logo" data-i18n-html="page.02">宝箱<small>Takara-Hako 1.0</small></div>
+    <div class="modes" role="group" aria-label="封印する・取り出すの切り替え" data-i18n-aria="page.03">
+      <button id="mode-seal" type="button" class="on" aria-pressed="true" data-i18n="page.04">封印する</button>
+      <button id="mode-open" type="button" aria-pressed="false" data-i18n="page.05">取り出す</button>
+    </div>
+    <button id="btn-help" class="help" type="button" aria-expanded="false" aria-controls="help-menu" data-i18n="page.06">困ったとき</button>
+    <button id="btn-lang" class="help lang" type="button" lang="en">English</button>
+    <div id="help-menu" class="help-menu" role="menu" hidden>
+      <button id="help-resume" type="button" role="menuitem" data-i18n-html="helpmenu.01">封印の状況を確認・送信の再開<small>送信の控えファイルを読み込みます</small></button>
+      <button id="help-cpfp" type="button" role="menuitem" data-i18n-html="helpmenu.02">承認を早める<small>確定が長く止まっているとき（予備のお金を使います）</small></button>
+      <button id="help-sweep" type="button" role="menuitem" data-i18n-html="helpmenu.03">予備のお金を取り戻す<small>封印の完了後、残りをご自分のウォレットへ</small></button>
+    </div>
+  </div>
+  <ol class="stages" id="stages" aria-label="作業の段階" data-i18n-aria="page.07"></ol>
+  <div class="compact" id="compact"></div>
+  <div class="nowline" id="nowline" aria-live="polite"></div>
+</header>
+
+<main>
+<!-- ================= 封印 1 中身を入れる ================= -->
+<!-- ================= Seal 1: enter the contents ================= -->
+<section id="seal-1" class="screen" data-mode="seal" data-stage="0">
+  <div class="card">
+    <h2 data-i18n="seal1.01">1. しまう中身を入れる</h2>
+    <p class="lead" data-i18n="seal1.02">ビットコインのブロックチェーンに、暗号化してしまっておく中身を入れます。1,024 バイト（日本語で約 340 文字）までです。</p>
+    <label class="f" for="seal-text" data-i18n="seal1.03">中身（文章）</label>
+    <textarea id="seal-text" placeholder="（例）口座の暗証番号のヒント、パスワード、家族へのメモなど" data-i18n-ph="seal1.04"></textarea>
+    <div id="seal-bytes" class="counter" aria-live="polite">0 / 1,024 バイト</div>
+    <p class="fineprint"><span data-i18n="seal1.05">ファイルをしまう場合は</span> <label class="filepick"><span data-i18n="seal1.06">ファイルを選ぶ</span><input id="seal-file" type="file"></label><span data-i18n="seal1.07">（1,024 バイトまで。選ぶと文章より優先します）</span></p>
+    <div id="seal-file-info" hidden>
+      <div class="note info"><span data-i18n="sealfileinfo.01">ファイル</span> <b id="seal-file-name"></b> <span data-i18n="sealfileinfo.02">をしまいます。</span><button id="btn-clear-file" type="button" class="btn ghost small" data-i18n="sealfileinfo.03">選択を解除</button></div>
+      <label class="f" for="seal-filename" data-i18n="sealfileinfo.04">取り出したときのファイル名（32 バイトまで、空欄でも可）</label>
+      <input id="seal-filename" type="text">
+    </div>
+
+    <label class="f" id="net-label" data-i18n="seal1.08">どちらで封印しますか（後から変更できません）</label>
+    <div class="choice" role="radiogroup" aria-labelledby="net-label">
+      <label class="opt" id="opt-main"><input type="radio" name="seal-net" value="mainnet" checked><b data-i18n="seal1.09">本番（ビットコイン）</b><span data-i18n="seal1.10">本物のビットコインで手数料を払います。</span></label>
+      <label class="opt" id="opt-test"><input type="radio" name="seal-net" value="testnet4"><b data-i18n-html="seal1.11">お試し（テスト用ネットワーク）<span class="rec">初めての方におすすめ</span></b><span data-i18n="seal1.12">無料のテスト用コインで、流れを練習できます。</span></label>
+    </div>
+    <p class="fineprint" data-i18n="seal1.13">本番かお試しかは 24 単語の 1 語目に記録されるため、24 単語を作った後は変えられません。</p>
+
+    <h3 data-i18n="seal1.14">費用の目安</h3>
+    <dl class="kv" id="cost">
+      <dt data-i18n="seal1.15">書き込み回数</dt><dd id="cost-tx">—</dd>
+      <dt data-i18n="seal1.16">手数料</dt><dd id="cost-fee">—</dd>
+      <dt data-i18n="seal1.17">予備のお金</dt><dd><span id="cost-reserve">—</span>　<span class="fineprint" data-i18n="seal1.18">承認が遅れたときの保険。使わなければ最後に取り戻せます。</span></dd>
+    </dl>
+    <p class="fineprint" id="cost-note" data-i18n="seal1.19">実際の金額は、入金のときにその時点の相場から決まります。</p>
+
+    <details id="seal-advanced"><summary data-i18n="seal1.20">詳しい設定（通常は不要）</summary>
+      <label class="f" for="seal-rate" data-i18n="seal1.21">手数料率（sat/vB。空欄なら入金のときに自動で取得）</label>
+      <input id="seal-rate" type="text" placeholder="自動" data-i18n-ph="seal1.22">
+      <label class="f" for="seal-preset" data-i18n="seal1.23">予備のお金の量（CPFP 保険）</label>
+      <select id="seal-preset"><option value="standard" selected data-i18n="seal1.24">標準</option><option value="high" data-i18n="seal1.25">多め</option><option value="none" data-i18n="seal1.26">なし（承認を早める機能が使えません）</option></select>
+      <label class="f" for="seal-network-adv" data-i18n="seal1.27">ネットワーク（上の選択より優先）</label>
+      <select id="seal-network-adv"><option value="" selected data-i18n="seal1.28">上の選択に従う（本番＝mainnet、お試し＝testnet4）</option></select>
+      <label class="f" for="seal-endpoint" data-i18n="seal1.29">接続先サーバー（Esplora。https:// の URL をカンマ区切りで複数可。空欄なら既定）</label>
+      <input id="seal-endpoint" type="text" placeholder="空欄なら既定" data-i18n-ph="seal1.30">
+      <label class="check"><input type="checkbox" id="seal-endpoint-defaults" checked> <span data-i18n="seal1.31">既定の接続先も予備として使う</span></label>
+    </details>
+    <div id="seal-status" class="msg" aria-live="polite"></div>
+    <div class="btns"><button id="btn-generate" type="button" class="btn primary" data-i18n="seal1.32">次へ：24 単語を作る</button></div>
+  </div>
+</section>
+
+<!-- ================= 封印 2 24 単語を書く ================= -->
+<!-- ================= Seal 2: write down the 24 words ================= -->
+<section id="seal-2" class="screen" data-mode="seal" data-stage="1" hidden>
+  <div class="card">
+    <h2 data-i18n="seal2.01">2. 24 単語を紙に書き留める</h2>
+    <div id="words-show">
+      <p class="lead" data-i18n-html="wordsshow.01">この 24 単語が、中身を取り出すための<b>ただ一つの鍵</b>です。なくすと誰にも取り出せません。</p>
+      <div class="sub-steps" data-i18n-html="wordsshow.02"><span class="on">① 書き留める</span><span>② 確かめる</span></div>
+      <div class="note warn" data-i18n="wordsshow.03">人に見せない・写真を撮らない・パソコンやスマホに保存しない。一般の暗号資産ウォレットには入れないでください（入れても中身は見えません）。ほかのウォレットの単語を使い回すこともしないでください。</div>
+      <div class="words" id="words-box"></div>
+      <div class="btns">
+        <button id="btn-print-words" type="button" class="btn" data-i18n="wordsshow.04">紙に印刷する</button>
+        <button id="btn-words-written" type="button" class="btn primary" data-i18n="wordsshow.05">書き留めました：確かめへ</button>
+      </div>
+      <p class="fineprint" style="text-align:right" data-i18n="wordsshow.06">印刷は自宅などのプリンターで。「PDF として保存」は選ばないでください。共有プリンター・コンビニ・クラウド印刷は使わないでください。</p>
+    </div>
+    <div id="words-check" hidden>
+      <p class="lead" data-i18n="wordscheck.01">書き写し間違いがないか、紙を見ながら 24 単語を入れて確かめます。</p>
+      <div class="sub-steps" data-i18n-html="wordscheck.02"><span class="ok">✓ 書き留める</span><span class="on">② 確かめる</span></div>
+      <div class="words input" id="retype-grid"></div>
+      <p class="fineprint" id="retype-count" aria-live="polite">0 / 24 語 一致</p>
+      <div id="words-status" class="msg" aria-live="polite"></div>
+      <div class="btns">
+        <button id="btn-words-again" type="button" class="btn ghost" data-i18n="wordscheck.03">単語をもう一度見る</button>
+        <button id="btn-confirm-words" type="button" class="btn primary" data-i18n="wordscheck.04">確かめる</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 封印 3 入金する ================= -->
+<!-- ================= Seal 3: fund ================= -->
+<section id="seal-3" class="screen" data-mode="seal" data-stage="2" hidden>
+  <div class="card">
+    <p class="fineprint" id="fund-test-pill" style="margin:0 0 6px" hidden data-i18n-html="seal3.01"><span class="pill wait">お試し（テスト用ネットワーク）</span></p>
+    <h2 id="fund-title">3. 手数料を入金する</h2>
+    <p class="lead" id="fund-lead"></p>
+    <div class="note warn" id="fund-exchange-warn" hidden data-i18n-html="fundexchangewarn.01"><b>取引所から直接送らないでください。</b>取引所からの送金では、予備のお金を同じところへ返せない場合や、送金の状況をご自身で確かめられない場合があります。取引所にあるビットコインは、いったんご自身のウォレットに移してから送ってください。</div>
+    <div class="pay">
+      <div class="qr" id="fund-qr" aria-label="送り先の QR コード" data-i18n-aria="seal3.02"></div>
+      <div>
+        <div class="fineprint" id="fund-amount-label">送る金額</div>
+        <div class="amount" id="fund-amount">—</div>
+        <div class="fineprint" style="margin:8px 0 2px" id="fund-address-label">送り先（この宝箱専用）</div>
+        <div class="addr" id="fund-address"></div>
+        <div class="btns left"><button id="btn-copy-address" type="button" class="btn small">送り先をコピー</button></div>
+        <p class="fineprint" id="fund-breakdown"></p>
+      </div>
+    </div>
+    <div id="faucet-guide" hidden>
+      <h3 data-i18n="faucetguide.01">テスト用コインの入手方法</h3>
+      <ol style="margin:0 0 8px;padding-left:1.4em">
+        <li data-i18n="faucetguide.02">下の「配布サイト」のどれかを開きます（新しいタブで開きます）。</li>
+        <li data-i18n="faucetguide.03">上の送り先を貼り付けて、コインを請求します。多めにもらっても問題ありません。</li>
+        <li data-i18n="faucetguide.04">この画面に戻って待ちます。届いて 1 回承認されると、自動で次に進みます。</li>
+      </ol>
+      <p class="fineprint" style="margin-bottom:2px" data-i18n="faucetguide.05">配布サイト</p>
+      <ul class="faucets" id="faucet-list"></ul>
+      <div class="note info" data-i18n="faucetguide.06">配布サイトは宝箱とは関係のない第三者が運営しています。止まっていることや、1 日の量に制限があることがあります。うまくいかないときは別のサイトを試してください。テスト用コインには価値がなく、売り買いはできません。</div>
+    </div>
+    <div class="status" id="fund-status" aria-live="polite"></div>
+    <div id="fund-msg" class="msg" aria-live="polite"></div>
+    <details id="fund-used" hidden><summary data-i18n="seal3.03">詳しい設定（使った手数料率）</summary>
+      <p class="fineprint" id="fund-used-rate"></p>
+    </details>
+    <details id="fund-advanced" hidden><summary data-i18n="seal3.04">詳しい設定（手数料率）</summary>
+      <label class="f" for="fund-rate" data-i18n="seal3.05">手数料率（sat/vB。小数点以下 3 桁まで）</label>
+      <input id="fund-rate" type="text" placeholder="例：2" autocomplete="off" data-i18n-ph="seal3.06">
+      <div class="btns left"><button id="btn-fund-rate" type="button" class="btn small" data-i18n="seal3.07">この手数料率で金額を計算する</button></div>
+      <p class="fineprint" data-i18n="seal3.08">空欄のまま押すと、もう一度相場の取得を試します。</p>
+    </details>
+    <div class="note info" id="fund-wait-note" data-i18n-html="fundwaitnote.01">ブロックチェーンに記録される（承認される）まで、平均 10 分ほどかかります（長いと 30 分以上）。<b>このページは開いたままにしてください。</b>承認されると自動で次に進みます。</div>
+    <div class="btns">
+      <button id="btn-show-words" type="button" class="btn ghost">24 単語をもう一度見る</button>
+      <button id="btn-check-fund" type="button" class="btn" data-i18n="seal3.09">今すぐ確認する</button>
+    </div>
+    <div id="words-again" hidden>
+      <div class="words" id="words-box2"></div>
+      <div class="btns left"><button id="btn-print-words2" type="button" class="btn small" data-i18n="wordsagain.01">紙に印刷する</button></div>
+      <p class="fineprint" data-i18n="wordsagain.02">印刷は自宅などのプリンターで。「PDF として保存」は選ばないでください。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 封印 4 書き込む ================= -->
+<!-- ================= Seal 4: write ================= -->
+<section id="seal-4" class="screen" data-mode="seal" data-stage="3" hidden>
+  <div class="card">
+    <h2 data-i18n="seal4.01">4. ブロックチェーンに書き込む</h2>
+    <p class="lead" id="bc-lead"></p>
+    <div class="sub-steps" id="bc-sub"><span class="ok">✓ 準備（署名）</span><span class="on">② 控えを保存</span><span>③ 書き込む</span></div>
+    <h3 data-i18n="seal4.02">送信の控えを保存してください</h3>
+    <p data-i18n-html="seal4.03">書き込みが途中で止まったときに、続きから再開するためのファイルです（<code>.thtxs.txt</code>）。中身の取り出しには使いません。封印が完了したら削除してかまいません。</p>
+    <div class="btns left"><button id="btn-save-thtxs" type="button" class="btn" data-i18n="seal4.04">控えファイルを保存</button></div>
+    <label class="check"><input type="checkbox" id="chk-saved"> <span data-i18n="seal4.05">控えファイルを保存しました</span></label>
+    <h3 data-i18n="seal4.06">書き込む内容</h3>
+    <dl class="kv">
+      <dt data-i18n="seal4.07">書き込み回数</dt><dd id="bc-tx">—</dd>
+      <dt data-i18n="seal4.08">手数料</dt><dd id="bc-fee">—</dd>
+      <dt data-i18n="seal4.09">予備のお金</dt><dd id="bc-reserve">—</dd>
+    </dl>
+    <div class="note warn" data-i18n="seal4.10">書き込んだ内容は、後から消したり直したりできません。</div>
+    <div id="bc-confirm" class="msg" aria-live="polite"></div>
+    <div class="prog" id="bc-prog" hidden><i></i></div>
+    <div id="broadcast-status" class="msg" aria-live="polite"></div>
+    <div class="btns"><button id="btn-broadcast" type="button" class="btn primary" disabled>書き込む</button></div>
+  </div>
+</section>
+
+<!-- ================= 封印 5 確定を待つ ================= -->
+<!-- ================= Seal 5: wait for confirmation ================= -->
+<section id="seal-5" class="screen" data-mode="seal" data-stage="4" hidden>
+  <div class="card">
+    <h2 data-i18n="seal5.01">5. 書き込みの確定を待つ</h2>
+    <p class="lead" id="conf-lead"></p>
+    <div class="blocks" id="conf-blocks"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i></div>
+    <div><span class="big" id="conf-count">承認 0 / 6</span>　<span class="fineprint" id="conf-remain"></span></div>
+    <div class="note ok" data-i18n-html="seal5.02">ここから先は、<b>このページを閉じても封印は進みます</b>。後で状況を見るには、「困ったとき」→「封印の状況を確認」で控えファイルを読み込みます。</div>
+    <div class="note info" data-i18n="seal5.03">待っている間に、封印証明書（PDF）を保存できます。中身や 24 単語は載りません。</div>
+    <div id="conf-status" class="msg" aria-live="polite"></div>
+    <div class="btns">
+      <button id="btn-check-conf" type="button" class="btn ghost" data-i18n="seal5.04">今すぐ確認する</button>
+      <button id="btn-cert-5" type="button" class="btn" data-i18n="seal5.05">封印証明書（PDF）を保存</button>
+    </div>
+    <details><summary data-i18n="seal5.06">記録の番号（Root TXID）</summary><p><code id="root-txid"></code></p></details>
+  </div>
+</section>
+
+<!-- ================= 封印 6 完了 ================= -->
+<!-- ================= Seal 6: done ================= -->
+<section id="seal-6" class="screen" data-mode="seal" data-stage="5" hidden>
+  <div class="card">
+    <h2 data-i18n="seal6.01">6. 封印が完了しました</h2>
+    <p class="lead" data-i18n="seal6.02">中身はビットコインのブロックチェーンに確定しました。最後に、次のことを済ませましょう。</p>
+    <ul class="todo">
+      <li><span class="ic">1</span><div data-i18n-html="seal6.03"><b>封印証明書（PDF）を保存する</b><small>封印した日付や記録の場所が載った A4 1 枚の記録です。中身や 24 単語は載りません。</small></div><button id="btn-cert-6" type="button" class="btn" data-i18n="seal6.04">保存</button></li>
+      <li><span class="ic">2</span><div data-i18n-html="seal6.05"><b>取り出しの練習をする（強くおすすめ）</b><small>別のパソコンやブラウザでこのファイルを開き、「取り出す」で 24 単語だけで中身が出てくるか確かめます。約 5 分。</small></div><button id="btn-rehearse" type="button" class="btn" data-i18n="seal6.06">練習する</button></li>
+      <li><span class="ic">3</span><div><b data-i18n="seal6.07">予備のお金を取り戻す（任意）</b><small><span data-i18n="seal6.08">使わなかった予備</span> <span id="done-reserve"></span> <span data-i18n="seal6.09">を、ご自分のウォレットに戻します。手数料が少しかかります。</span></small></div><button id="btn-sweep-open" type="button" class="btn" data-i18n="seal6.10">取り戻す</button></li>
+      <li><span class="ic">4</span><div><b data-i18n="seal6.11">24 単語の紙を安全な場所へ</b><small data-i18n="seal6.12">金庫など、なくさず人に見られない場所に保管してください。送信の控えファイルは削除してかまいません。</small>
+        <label class="check"><input type="checkbox" id="chk-card"> <span data-i18n="seal6.13">24 単語を書いた紙を安全な場所に保管しました</span></label></div></li>
+    </ul>
+    <div id="done-status" class="msg" aria-live="polite"></div>
+    <div class="btns"><button id="btn-close-done" type="button" class="btn primary" disabled data-i18n="seal6.14">終了する</button></div>
+  </div>
+</section>
+
+<div id="reset-area" hidden>
+  <div id="reset-status" class="msg" aria-live="polite"></div>
+  <button id="btn-reset-seal" type="button" class="btn ghost" data-i18n="resetarea.01">最初からやり直す</button>
+</div>
+
+<!-- ================= 取り出し 1 ================= -->
+<!-- ================= Open 1 ================= -->
+<section id="open-1" class="screen" data-mode="open" data-stage="0" hidden>
+  <div class="card">
+    <h2 data-i18n="open1.01">1. 24 単語を入れる</h2>
+    <p class="lead" data-i18n="open1.02">封印したときに紙に書き留めた 24 単語を、順番どおりに入れてください。必要なのは 24 単語だけです。本番かお試しかも自動で判定します。</p>
+    <div class="words input" id="rec-grid"></div>
+    <p class="fineprint" data-i18n="open1.03">24 単語をまとめて貼り付けることもできます（1 つ目の欄に貼り付け）。</p>
+    <details id="rec-advanced"><summary data-i18n="open1.04">詳しい設定（通常は不要）</summary>
+      <label class="f" for="rec-network" data-i18n="open1.05">ネットワーク</label>
+      <select id="rec-network"><option value="auto" selected data-i18n="open1.06">自動（すべて探す）</option></select>
+      <label class="f" for="rec-endpoint" data-i18n="open1.07">接続先サーバー（Esplora。指定するときはネットワークも選んでください）</label>
+      <input id="rec-endpoint" type="text" placeholder="空欄なら既定" data-i18n-ph="open1.08">
+      <label class="check"><input type="checkbox" id="rec-endpoint-defaults" checked> <span data-i18n="open1.09">既定の接続先も予備として使う</span></label>
+    </details>
+    <div id="rec-input-status" class="msg" aria-live="polite"></div>
+    <div class="btns"><button id="btn-recover" type="button" class="btn primary" data-i18n="open1.10">探す</button></div>
+  </div>
+</section>
+
+<!-- ================= 取り出し 2 ================= -->
+<!-- ================= Open 2 ================= -->
+<section id="open-2" class="screen" data-mode="open" data-stage="1" hidden>
+  <div class="card">
+    <h2 data-i18n="open2.01">2. ブロックチェーンから探す</h2>
+    <p class="lead" data-i18n="open2.02">24 単語から記録の場所を計算し、ブロックチェーンを探しています。</p>
+    <div class="status" id="rec-searching"><span class="spin"></span><span id="rec-searching-text">探しています</span></div>
+    <dl class="kv" id="rec-progress">
+      <dt data-i18n="open2.03">調べた記録</dt><dd id="rec-prog-pages">—</dd>
+      <dt data-i18n="open2.04">経過時間</dt><dd id="rec-prog-time">—</dd>
+    </dl>
+    <div id="rec-status" class="msg" aria-live="polite"></div>
+    <p class="fineprint" data-i18n="open2.05">通常は数秒〜1 分で終わります。記録が非常に多い場合は途中で一度止まり、続けるか確認します。</p>
+    <div id="rec-pagelimit" hidden>
+      <div class="btns"><button id="btn-pl-abort" type="button" class="btn ghost" data-i18n="recpagelimit.01">中止</button><button id="btn-pl-continue" type="button" class="btn primary" data-i18n="recpagelimit.02">さらに続ける</button></div>
+    </div>
+    <div class="btns" id="rec-cancel-area"><button id="btn-rec-cancel" type="button" class="btn ghost" data-i18n="reccancelarea.01">中止</button></div>
+    <div class="btns" id="rec-back-area" hidden><button id="btn-rec-back" type="button" class="btn" data-i18n="recbackarea.01">24 単語を入れ直す</button></div>
+  </div>
+</section>
+
+<!-- ================= 取り出し 3 ================= -->
+<!-- ================= Open 3 ================= -->
+<section id="open-3" class="screen" data-mode="open" data-stage="2" hidden>
+  <div class="card">
+    <h2 data-i18n="open3.01">3. 中身を確認する</h2>
+    <div class="note ok" id="rec-found"></div>
+    <div id="rec-warnings" class="msg warn"></div>
+    <p class="fineprint" id="rec-filename-line" hidden><span data-i18n="open3.02">ファイル名：</span><code id="rec-filename"></code></p>
+    <label class="f" for="rec-text" data-i18n="open3.03">中身</label>
+    <textarea id="rec-text" readonly></textarea>
+    <div class="btns">
+      <button id="btn-save-raw" type="button" class="btn ghost" data-i18n="open3.04">復号した生データを保存</button>
+      <button id="btn-save-file" type="button" class="btn" data-i18n="open3.05">ファイルとして保存</button>
+      <button id="btn-rec-done" type="button" class="btn primary" data-i18n="open3.06">終了する（画面から消す）</button>
+    </div>
+    <p class="fineprint" data-i18n="open3.07">表示した中身は、終了するとこの画面から消えます。</p>
+  </div>
+</section>
+
+<!-- ================= 困ったとき ================= -->
+<!-- ================= Need help ================= -->
+<section id="help-view" hidden>
+  <div class="card">
+    <div class="btns left" style="margin:0 0 8px"><button id="btn-help-back" type="button" class="btn ghost" data-i18n="helpview.01">← 元の画面に戻る</button></div>
+    <div id="hv-resume" hidden>
+      <h2 data-i18n="hvresume.01">封印の状況を確認・送信の再開</h2>
+      <p class="lead" data-i18n-html="hvresume.02">保存した送信の控えファイル（<code>.thtxs.txt</code>）を読み込むと、書き込みがどこまで届いているかを確かめ、止まっていれば続きを送ります。中身をもう一度暗号化することはありません。</p>
+      <label class="f" for="resume-file" data-i18n="hvresume.03">送信の控えファイル</label>
+      <input id="resume-file" type="file" accept=".txt,text/plain">
+      <div id="resume-status" class="msg" aria-live="polite"></div>
+      <div class="btns"><button id="btn-resume" type="button" class="btn primary" data-i18n="hvresume.04">状況を確認する</button></div>
+    </div>
+    <div id="hv-cpfp" hidden>
+      <h2 data-i18n="hvcpfp.01">承認を早める</h2>
+      <p class="lead" data-i18n="hvcpfp.02">確定が長く止まっているときに、予備のお金から手数料を上乗せして、承認を早めます（記録の番号は変わりません）。24 単語と送信の控えファイルが必要です。</p>
+      <label class="f" for="cpfp-words" data-i18n="hvcpfp.03">24 単語（空白で区切って入力）</label>
+      <textarea id="cpfp-words" style="height:80px" autocomplete="off" spellcheck="false"></textarea>
+      <label class="f" for="cpfp-file" data-i18n="hvcpfp.04">送信の控えファイル</label>
+      <input id="cpfp-file" type="file" accept=".txt,text/plain">
+      <details id="cpfp-advanced"><summary data-i18n="hvcpfp.05">詳しい設定（通常は不要）</summary>
+        <label class="f" for="cpfp-target" data-i18n="hvcpfp.06">目標の手数料率（sat/vB。空欄なら今の相場から自動）</label>
+        <input id="cpfp-target" type="text" placeholder="自動" data-i18n-ph="hvcpfp.07">
+        <p class="fineprint" id="cpfp-advanced-used" hidden></p>
+      </details>
+      <div id="cpfp-status" class="msg" aria-live="polite"></div>
+      <div class="btns">
+        <button id="btn-cpfp-plan" type="button" class="btn" data-i18n="hvcpfp.08">必要な費用を調べる</button>
+        <button id="btn-cpfp-send" type="button" class="btn primary" disabled data-i18n="hvcpfp.09">承認を早める</button>
+      </div>
+    </div>
+    <div id="hv-sweep" hidden>
+      <h2 data-i18n="hvsweep.01">予備のお金を取り戻す</h2>
+      <p class="lead" data-i18n="hvsweep.02">封印の完了後、この宝箱の送り先に残っているお金（予備のお金など）を、ご自分のウォレットのアドレスへまとめて送ります。中身の記録には影響しません。</p>
+      <div id="sweep-words-area">
+        <label class="f" for="sweep-words" data-i18n="sweepwordsarea.01">24 単語（空白で区切って入力）</label>
+        <textarea id="sweep-words" style="height:80px" autocomplete="off" spellcheck="false"></textarea>
+      </div>
+      <div class="note info" id="sweep-session-note" hidden data-i18n="sweepsessionnote.01">いま封印した宝箱の 24 単語を使います（入力は不要です）。</div>
+      <label class="f" for="sweep-recipient" data-i18n="hvsweep.03">受け取るアドレス（ご自分のウォレット）</label>
+      <input id="sweep-recipient" type="text" autocomplete="off" spellcheck="false">
+      <details id="sweep-advanced"><summary data-i18n="hvsweep.04">詳しい設定（通常は不要）</summary>
+        <label class="f" for="sweep-rate" data-i18n="hvsweep.05">手数料率（sat/vB。空欄なら今の相場から自動）</label>
+        <input id="sweep-rate" type="text" placeholder="自動" data-i18n-ph="hvsweep.06">
+        <p class="fineprint" id="sweep-advanced-used" hidden></p>
+      </details>
+      <div id="sweep-plan-status" class="msg" aria-live="polite"></div>
+      <div class="btns left"><button id="btn-sweep-plan" type="button" class="btn" data-i18n="hvsweep.07">内容を確認</button></div>
+      <label class="check"><input type="checkbox" id="chk-sweep" disabled> <span data-i18n="hvsweep.08">受け取るアドレスと金額を確認しました（送ったら取り消せません）</span></label>
+      <div id="sweep-status" class="msg" aria-live="polite"></div>
+      <div class="btns"><button id="btn-sweep-send" type="button" class="btn primary" disabled data-i18n="hvsweep.09">取り戻す</button></div>
+    </div>
+    <details id="help-advanced"><summary data-i18n="helpview.02">詳しい設定（ネットワーク・接続先）</summary>
+      <label class="f" for="help-network" data-i18n="helpview.03">ネットワーク</label>
+      <select id="help-network"><option value="auto" selected data-i18n="helpview.04">自動（控えファイル・24 単語から判定）</option></select>
+      <label class="f" for="help-endpoint" data-i18n="helpview.05">接続先サーバー（Esplora。カンマ区切りで複数可）</label>
+      <input id="help-endpoint" type="text" placeholder="空欄なら既定" data-i18n-ph="helpview.06">
+      <label class="check"><input type="checkbox" id="help-endpoint-defaults" checked> <span data-i18n="helpview.07">既定の接続先も予備として使う</span></label>
+    </details>
+  </div>
+</section>
+</main>
+<script>__BUNDLE__</script>
+</body>
+</html>

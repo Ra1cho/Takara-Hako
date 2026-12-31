@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Ra1cho -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
+<title>Takara-hako 宝箱 1.0（Format 1）</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:860px;margin:1.5rem auto;padding:0 1rem;line-height:1.55;color:#1a1a1a}
+h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:1.6rem;border-bottom:1px solid #ccc}
+textarea,input,select{font:inherit;width:100%;box-sizing:border-box;margin:.2rem 0 .6rem;padding:.35rem}
+button{font:inherit;padding:.4rem .9rem;margin:.2rem .3rem .2rem 0;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+pre{background:#f4f4f4;padding:.7rem;overflow:auto;white-space:pre-wrap}
+.status{padding:.4rem .6rem;margin:.4rem 0;border-left:4px solid #888;background:#f7f7f7;white-space:pre-wrap}
+.status.ok{border-color:#2a8a2a}.status.err{border-color:#c33}.status.warn{border-color:#d90}
+.warnbox{background:#fff6e0;border:1px solid #d90;padding:.6rem;margin:.6rem 0}
+#test-banner{background:#c00;color:#fff;text-align:center;padding:.3rem;font-weight:700}
+#fund-qr svg{width:220px;height:220px;display:block;margin:.4rem 0}
+#words-box .w::before{content:attr(data-n);-webkit-user-select:none;user-select:none;color:#666}
+.bytes{font-size:.9em;color:#555;margin:-.4rem 0 .6rem}
+.note{font-size:.9em;color:#a40}
+#print-words ol{columns:2;font-family:ui-monospace,monospace;font-size:14pt;line-height:1.9}#print-words p{font-size:11pt}
+@media print{body>*{display:none!important}body>#print-words{display:block!important}}
+.bytes.over{color:#c33;font-weight:700}
+details{margin:.4rem 0 .8rem}summary{cursor:pointer;color:#444}
+</style>
+</head>
+<body>
+<div id="test-banner" hidden>TEST BUILD</div>
+<h1>Takara-hako 宝箱 1.0 <small>Format 1</small></h1>
+<div class="warnbox">
+紙に書いた 24 単語が唯一の鍵です。紛失すると誰にも救出できず、漏洩すると公開された暗号文を誰でも復号できます。
+載せたデータは削除できません。この単語は暗号資産ウォレットでは使えません（一般ウォレットに入れても空に見えるだけで、データが消えたわけではありません）。
+既存ウォレットの単語を流用しないでください。
+復元に必要なのは 24 単語だけです。
+</div>
+
+<h2>封印</h2>
+<label>本文（UTF-8 テキスト、1〜1,024 バイト）<textarea id="seal-text" rows="5"></textarea></label>
+<div id="seal-bytes" class="bytes" aria-live="polite"></div>
+<label>またはファイル（1〜1,024 バイト。選ぶと本文欄より優先し、バイナリとして封印します）<input id="seal-file" type="file"></label>
+<button id="btn-clear-file" type="button">ファイルの選択を解除</button>
+<label>ファイル名（0〜32 バイト、任意。ファイルを選ぶと自動で入ります）<input id="seal-filename" type="text"></label>
+<label>ネットワーク（24 単語の生成より前に決めてください。本番かテスト用かが 24 単語の 1 語目に記録されます）<select id="seal-network"></select></label>
+<label>手数料率（sat/vB、小数点以下 3 桁まで、1 以上）<input id="seal-rate" type="text" value="1.5"></label>
+<button id="btn-fee-estimate" type="button">推奨手数料率を取得</button>
+<div id="fee-status" class="status" aria-live="polite"></div>
+<label>予備残高（CPFP 保険）<select id="seal-preset"><option value="standard" selected>標準</option><option value="high">高</option><option value="none">保険なし</option></select></label>
+<label>Esplora エンドポイント（任意。https:// で始まる URL をカンマ区切りで複数指定可）<input id="seal-endpoint" type="text" placeholder="空欄なら既定"></label>
+<label><input type="checkbox" id="seal-endpoint-defaults" style="width:auto" checked> 既定のエンドポイントも予備として使う</label>
+<button id="btn-generate">24 単語を生成</button>
+<div id="seal-status" class="status" aria-live="polite"></div>
+
+<div id="step-words" hidden>
+<p>本文・ファイル・ネットワークは、24 単語の生成時の内容で固定されています。変えるときは「最初からやり直す」を押してください。</p>
+<button id="btn-reset-seal" type="button">最初からやり直す</button>
+<div id="words-area">
+<pre id="words-box"></pre>
+<button id="btn-print-words" type="button">24 単語を印刷</button>
+<p class="note">PDF として保存しないでください。プリンターで紙に印刷してください。自宅などのローカル接続のプリンターを使い、共有プリンター・コンビニのプリンター・クラウド印刷は使わないでください。印刷した紙は、手書きと同じく唯一の鍵です。</p>
+</div>
+<button id="btn-show-words" type="button" hidden>24 単語をもう一度表示</button>
+<label>紙に書いた 24 単語を再入力<textarea id="words-retype" rows="3"></textarea></label>
+<button id="btn-confirm-words">再入力を確認</button>
+</div>
+
+<div id="step-fund" hidden>
+<p>入金先アドレス: <code id="fund-address"></code></p>
+<div id="fund-qr" aria-label="入金先アドレスの QR コード"></div>
+<p id="quote"></p>
+<p>追加入金は、できるだけ 1 回の送金にまとめてください。入金は 1 承認されてから数えます。</p>
+<button id="btn-check-fund">入金を確認して署名</button>
+<div id="fund-status" class="status" aria-live="polite"></div>
+</div>
+
+<div id="step-backup" hidden>
+<p>送信用バックアップ（<code>.thtxs.txt</code>）を保存してください。送信が途中で止まったときの再開と、承認が遅いときの CPFP に使います。復元には使いません（復元は 24 単語だけでできます）。封印が完了したら削除してかまいません。</p>
+<button id="btn-save-thtxs">送信用バックアップを保存</button>
+<label><input type="checkbox" id="chk-saved" style="width:auto"> 送信用バックアップを保存したことを確認しました</label>
+<button id="btn-broadcast" disabled>送信</button>
+<div id="broadcast-status" class="status" aria-live="polite"></div>
+</div>
+
+<div id="step-done" hidden>
+<p>Root TXID: <code id="root-txid"></code></p>
+<p>封印証明書（A4 1 枚の PDF）を保存できます。ネットワーク・入金アドレス・Root TXID・鎖の全 TXID・入金の内訳・手数料を記録したもので、24 単語と本文は載りません。承認後に「承認数を確認」を押してから保存すると、承認ブロック高も入ります。</p>
+<button id="btn-confirmations">承認数を確認</button>
+<button id="btn-certificate">封印証明書（PDF）を保存</button>
+<p>強く推奨: 別の環境（別の端末やブラウザ）で、24 単語だけを使って復元し、本文が一致することを確かめてください（復元リハーサル）。</p>
+<div id="done-status" class="status" aria-live="polite"></div>
+<label><input type="checkbox" id="chk-card" style="width:auto"> 24 単語を書いた紙を安全な場所に保管しました</label>
+<button id="btn-close-done" disabled>完了して閉じる</button>
+</div>
+
+<h2>送信の再開（送信用バックアップ）</h2>
+<p>封印の送信が途中で止まった場合や、ページを閉じてしまった場合は、保存した送信用バックアップ（<code>.thtxs.txt</code>）から再開できます。平文の再暗号化はしません。エンドポイントは「封印」欄の設定を使います。ネットワークは「自動」ならファイルのヒントに従い、選んだときはそれを使います。</p>
+<label>送信用バックアップ（.thtxs.txt）<input id="resume-file" type="file" accept=".txt,text/plain"></label>
+<label>ネットワーク<select id="resume-network"><option value="auto" selected>自動（ファイルのヒントに従う）</option></select></label>
+<button id="btn-resume">未送信の TX を送信して再開</button>
+<button id="btn-resume-confirmations">承認数を確認</button>
+<div id="resume-status" class="status" aria-live="polite"></div>
+
+<h2>封印後の保守（CPFP・予備残高の回収）</h2>
+<p>承認が止まったときの CPFP による引き上げと、完了後に予備残高 R などの残りを通常のウォレットへ回収（スイープ）する機能です。24 単語が必要です。スイープは公開鍵を露出しますが、残高がゼロになるため影響は小さいです。</p>
+<label>24 単語<textarea id="mt-words" rows="3"></textarea></label>
+<label>ネットワーク<select id="mt-network"></select></label>
+<label>Esplora エンドポイント（任意。カンマ区切りで複数可）<input id="mt-endpoint" type="text" placeholder="空欄なら既定"></label>
+<label><input type="checkbox" id="mt-endpoint-defaults" style="width:auto" checked> 既定のエンドポイントも予備として使う</label>
+<h3>CPFP（承認の引き上げ）</h3>
+<label>送信用バックアップ（.thtxs.txt）<input id="mt-file" type="file" accept=".txt,text/plain"></label>
+<label>目標手数料率（sat/vB）<input id="mt-target" type="text" value="5"></label>
+<button id="btn-cpfp-plan">必要な手数料を計算</button>
+<button id="btn-cpfp-send" disabled>CPFP 子 TX を送信</button>
+<div id="cpfp-status" class="status" aria-live="polite"></div>
+<h3>スイープ（残高の回収）</h3>
+<label>宛先アドレス（通常のウォレット）<input id="mt-recipient" type="text"></label>
+<label>手数料率（sat/vB）<input id="mt-sweep-rate" type="text" value="1"></label>
+<button id="btn-sweep-plan">内容を確認</button>
+<label><input type="checkbox" id="chk-sweep" style="width:auto" disabled> 宛先アドレスと金額を確認しました（送信は取り消せません）</label>
+<button id="btn-sweep-send" disabled>スイープを送信</button>
+<div id="sweep-status" class="status" aria-live="polite"></div>
+
+<h2>復元</h2>
+<p>封印したときに紙に書いた 24 単語だけで復元します。ネットワーク（mainnet・testnet4・signet）は自動で探します。</p>
+<label>24 単語<textarea id="rec-words" rows="3"></textarea></label>
+<details id="rec-advanced"><summary>詳細設定（通常は不要）</summary>
+<label>ネットワーク<select id="rec-network"><option value="auto" selected>自動（すべて探す）</option></select></label>
+<label>Esplora エンドポイント（任意。https:// で始まる URL をカンマ区切りで複数指定可。指定するときはネットワークも選んでください）<input id="rec-endpoint" type="text" placeholder="空欄なら既定"></label>
+<label><input type="checkbox" id="rec-endpoint-defaults" style="width:auto" checked> 既定のエンドポイントも予備として使う</label>
+</details>
+<button id="btn-recover">復元</button>
+<div id="rec-status" class="status" aria-live="polite"></div>
+<div id="rec-pagelimit" hidden>
+<p>履歴のページ上限に達しました。次のどれかを選んでください。</p>
+<button id="btn-pl-continue">さらに 40 ページ続ける</button>
+<button id="btn-pl-abort">中止</button>
+</div>
+<div id="rec-result" hidden>
+<p>ファイル名: <code id="rec-filename"></code></p>
+<pre id="rec-warnings"></pre>
+<pre id="rec-text"></pre>
+<button id="btn-save-file">ファイルとして保存</button>
+<button id="btn-save-raw">復号結果の生バイトを保存</button>
+</div>
+<script>__BUNDLE__</script>
+</body>
+</html>
