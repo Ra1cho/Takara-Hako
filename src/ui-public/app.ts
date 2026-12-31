@@ -23,7 +23,7 @@ import { decodeBitcoinRawTx } from '../chain/tx_builder';
 import { recoverByWordsAcrossNetworks, VaultRecoveryItem } from '../engine/recoverer';
 import { AddressUtxo, parseRateMilli, ReservePreset, reserveForPreset, totalFees } from '../chain/cost';
 import { serializePlaintextContainer, txCountForCtLen } from '../container/packer';
-import { accountFromWords, planAndSendSweep, planCpfp, sendCpfp, CpfpPlan } from '../engine/maintenance';
+import { accountFromWords, planAndSendSweep, planCpfp, sendCpfp, CpfpPlan, SweepRisk } from '../engine/maintenance';
 import { readFormatId } from '../crypto/format_id';
 import { certificatePdf, SealCertificate } from '../ui/certificate';
 import { friendlyErrorMsg } from '../ui/errors';
@@ -1234,11 +1234,48 @@ async function runSearch(params: { words: string; networks: VaultNetwork[]; auto
   }
   $('rec-searching').hidden = true;
   $('rec-cancel-area').hidden = true;
+  if (r.status === 'fetch_failed') {
+    const nn = netName(r.network);
+    setMsg(
+      st,
+      cat(
+        notice,
+        L(
+          `記録は見つかりましたが（${nn.ja}）、続きを読み込めませんでした。中身がなくなったわけではありません。少し時間をおいて、もう一度お試しください。\n理由：`,
+          `A record was found (${nn.en}), but the rest of it could not be loaded. This does not mean the contents are gone. Please wait a while and try again.\nReason: `
+        ),
+        fe(r.error)
+      ),
+      'err'
+    );
+    $('rec-back-area').hidden = false;
+    return;
+  }
+  if (r.incomplete.length) {
+    setMsg(
+      st,
+      cat(
+        notice,
+        L(
+          'この 24 単語の記録は、書き込みが途中で止まっています。「困ったとき」の「封印の状況を確認・送信の再開」で、送信の控えファイルを読み込んで続きを送ってください。終わるまで「予備のお金を取り戻す」は使わないでください。',
+          'Writing of the record for these 24 words stopped partway. Open "Need help?", choose "Check sealing status / resume sending", and load your send backup file to send the rest. Do not use "Get your reserve funds back" until that is done.'
+        )
+      ),
+      'warn'
+    );
+    $('rec-back-area').hidden = false;
+    return;
+  }
   setMsg(
     st,
     cat(
       notice,
-      L(
+      failed.length
+        ? L(
+            '探しきれませんでした。接続できなかったところがあるため、記録がないとは言えません。インターネット接続を確かめるか、少し時間をおいて試してください。単語の違いや、まだ承認されていないことも考えられ、原因は断定できません。',
+            'The search could not be completed. Some places could not be reached, so this does not mean there is no record. Check your internet connection, or try again later. Wrong words or a missing confirmation are also possible; the cause cannot be determined.'
+          )
+        : L(
         '見つかりませんでした。単語の違い・まだ承認されていない・接続先の障害などが考えられ、原因は断定できません。少し時間をおいて試すか、24 単語を確かめてください。',
         'Nothing was found. Possible causes include wrong words, not yet confirmed, or a server problem; the cause cannot be determined. Try again later, or check the 24 words.'
       ),
@@ -1333,6 +1370,9 @@ function initOpen() {
 // ------------------------------------------------------------------ Need help
 
 let sweepFromSession = false;
+/** 「内容を確認」の結果。'none' 以外なら、完成をあきらめる確認も要る */
+/** Result of "Review". Anything other than 'none' also needs the confirmation to give up finishing */
+let sweepRisk: SweepRisk = 'none';
 let cpfpPlan: { plan: CpfpPlan; network: VaultNetwork; words: string } | null = null;
 
 function setMode(m: Mode) {
@@ -1424,7 +1464,37 @@ function resetSweepConfirm() {
   const chk = $<HTMLInputElement>('chk-sweep');
   chk.checked = false;
   chk.disabled = true;
+  sweepRisk = 'none';
+  $<HTMLInputElement>('chk-sweep-abandon').checked = false;
+  $('sweep-abandon-area').hidden = true;
   $<HTMLButtonElement>('btn-sweep-send').disabled = true;
+}
+
+/** 送ってよい状態か：内容の確認と、封印が終わっていないときは完成をあきらめる確認 */
+/** Whether sending is allowed: the details are confirmed and, if the seal is unfinished, giving up is confirmed too */
+function sweepConfirmed(): boolean {
+  return $<HTMLInputElement>('chk-sweep').checked && (sweepRisk === 'none' || $<HTMLInputElement>('chk-sweep-abandon').checked);
+}
+
+/** 封印が終わっていないときの注意（スイープの確認画面） */
+/** Caution when the seal is not finished (sweep review) */
+function sweepRiskNotice(risk: SweepRisk): Msg {
+  if (risk === 'incomplete')
+    return L(
+      '【注意】この宝箱は、書き込みが途中で止まっています。いまお金を取り戻すと、残りを書き込めなくなり、24 単語で中身を取り出せなくなります。先に、送信の控えファイルで送信を再開してください。\n\n',
+      'CAUTION: Writing of this vault stopped partway. If you take the money back now, the rest cannot be written and the 24 words will not open it. First, resume sending with your send backup file.\n\n'
+    );
+  if (risk === 'no_record')
+    return L(
+      '【注意】この 24 単語の記録は、まだ見つかりません。書き込みを始めている場合は、いまお金を取り戻すと、封印を完成できなくなることがあります。封印をやめて入金を取り戻すときだけ、続けてください。\n\n',
+      'CAUTION: No record was found yet for these 24 words. If you have started writing, taking the money back now may make the seal impossible to complete. Continue only if you are giving up this seal and want your deposit back.\n\n'
+    );
+  if (risk === 'unknown')
+    return L(
+      '【注意】記録がとても多いため、封印が完了しているか確かめられませんでした。「取り出す」で中身を取り出せることを確かめてから、続けてください。\n\n',
+      'CAUTION: There are too many records to check whether sealing is complete. Continue only after you have confirmed that "Open" shows the contents.\n\n'
+    );
+  return L('', '');
 }
 
 function initHelp() {
@@ -1584,14 +1654,13 @@ function initHelp() {
     try {
       const words = sweepFromSession && session ? session.words24 : $<HTMLTextAreaElement>('sweep-words').value;
       const network = sweepFromSession && session ? session.network : helpNetwork({ words });
-      const account = await accountFromWords(words, network);
       const recipient = inputVal('sweep-recipient').trim();
       if (!recipient) {
         setMsg(st, L('受け取るアドレスを入力してください。', 'Please enter the receiving address.'), 'warn');
         return false;
       }
       const { rate, note: rateNote } = await helpRate('sweep-rate', 'sweep-advanced', network);
-      const r = await planAndSendSweep({ client: makeClient(network, 'help'), account, network, recipientAddress: recipient, rateMilli: rate, dryRun });
+      const r = await planAndSendSweep({ client: makeClient(network, 'help'), words24: words, network, recipientAddress: recipient, rateMilli: rate, dryRun, abandonUnfinishedSeal: !dryRun && sweepRisk !== 'none' && sweepConfirmed() });
       const amt = fmtSatsBtc(r.outputValue, network);
       const detail = cat(
         L(
@@ -1606,7 +1675,11 @@ function initHelp() {
           : '',
         rateNote
       );
-      setMsg(st, dryRun ? cat(netName(network), L('：\n', ':\n'), detail) : cat(L('取り戻しました。\n', 'Got it back.\n'), detail), dryRun ? 'info' : 'ok');
+      if (dryRun) {
+        sweepRisk = r.risk;
+        $('sweep-abandon-area').hidden = r.risk === 'none';
+        setMsg(st, cat(sweepRiskNotice(r.risk), netName(network), L('：\n', ':\n'), detail), r.risk === 'none' ? 'info' : 'warn');
+      } else setMsg(st, cat(L('取り戻しました。\n', 'Got it back.\n'), detail), 'ok');
       return true;
     } catch (e) {
       setMsg(st, cat(dryRun ? L('確認できませんでした：', 'Could not review: ') : L('送金できませんでした：', 'Could not send: '), uiError(e)), 'err');
@@ -1618,12 +1691,14 @@ function initHelp() {
     setMsg($('sweep-status'), '');
     if (await runSweep(true)) $<HTMLInputElement>('chk-sweep').disabled = false;
   });
-  $<HTMLInputElement>('chk-sweep').addEventListener('change', (ev) => {
-    $<HTMLButtonElement>('btn-sweep-send').disabled = !(ev.target as HTMLInputElement).checked;
-  });
+  for (const id of ['chk-sweep', 'chk-sweep-abandon'])
+    $(id).addEventListener('change', () => {
+      $<HTMLButtonElement>('btn-sweep-send').disabled = !sweepConfirmed();
+    });
+  $('btn-sweep-resume').addEventListener('click', () => openHelp('resume'));
   onAsync('btn-sweep-send', async () => {
     if (await runSweep(false)) resetSweepConfirm();
-  }, () => $<HTMLInputElement>('chk-sweep').checked);
+  }, sweepConfirmed);
 }
 
 // ------------------------------------------------------------------ 起動

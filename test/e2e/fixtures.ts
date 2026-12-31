@@ -63,14 +63,21 @@ export async function makeThtxsFixture(params: {
 /** Makes the seal actually exist on FakeEsplora (funding → sending the chain → confirmation). For testing recovery from the 24 words alone */
 export async function sealIntoFake(
   fake: { fund(spkHex: string, value: number, confirmed?: boolean): { txid: string; vout: number }; fetch: typeof fetch; mine(n?: number): void },
-  params: { entropyHex: string; saltHex: string; containerBytes: Uint8Array }
+  params: {
+    entropyHex: string;
+    saltHex: string;
+    containerBytes: Uint8Array;
+    /** 先頭から何件だけ送るか（書き込みが途中の封印を作る）。省略時は全件 */
+    /** How many TXs to send from the start (to create an unfinished seal). All of them if omitted */
+    sendCount?: number;
+  }
 ) {
   const sk = await deriveFundingKey(hexToBytes(params.entropyHex));
   const account = fundingKeyToAccount(sk, 'testnet4');
   const value = 200_000;
   const pt = fake.fund(account.scriptPubKeyHex, value, true);
   const fx = await makeThtxsFixture({ ...params, fundingUtxo: { ...pt, value } });
-  for (const hex of fx.rawTxHex) {
+  for (const hex of fx.rawTxHex.slice(0, params.sendCount)) {
     const r = await fake.fetch('https://fake.testnet4.local/api/tx', { method: 'POST', body: hex });
     if (!r.ok) throw new Error(`fake broadcast failed: ${r.status} ${await r.text()}`);
   }

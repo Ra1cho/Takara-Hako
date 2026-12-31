@@ -918,3 +918,84 @@ test('PU-14 言葉の言い換え：sat/vB・Esplora・UTXO は詳しい設定�
   await page.click('#mode-open');
   await check('取り出し 1');
 });
+
+test('PU-15 封印が途中の宝箱：取り戻しは注意を出して止め、再開へ案内する。あきらめる確認をしたときだけ送れる', async ({ page }, info) => {
+  const fake = new FakeEsplora({ network: 'testnet4' });
+  const fx = await sealIntoFake(fake, { entropyHex: ENT_A, saltHex: SALT, containerBytes: textContainer('あ'.repeat(100)), sendCount: 2 });
+  expect(fx.rawTxHex.length).toBeGreaterThan(2);
+  await instrument(page, fake);
+  await page.goto(PUBLIC_URL);
+  const other = fundingKeyToAccount(await deriveFundingKey(Buffer.from(ENT_B, 'hex')), 'testnet4').address;
+  const plan = async () => {
+    await page.click('#btn-help');
+    await page.click('#help-sweep');
+    await helpUseFake(page);
+    await page.selectOption('#help-network', 'testnet4');
+    await page.fill('#sweep-words', fx.words);
+    await page.fill('#sweep-recipient', other);
+    await page.click('#btn-sweep-plan');
+    await expect(page.locator('#sweep-plan-status')).toContainText('受け取る額');
+  };
+  await plan();
+  await expect(page.locator('#sweep-plan-status')).toContainText('書き込みが途中で止まっています');
+  await expect(page.locator('#sweep-abandon-area')).toBeVisible();
+  // 金額の確認だけでは送れない
+  // Confirming the amount alone is not enough to send
+  await page.check('#chk-sweep');
+  await expect(page.locator('#btn-sweep-send')).toBeDisabled();
+  await page.check('#chk-sweep-abandon');
+  await expect(page.locator('#btn-sweep-send')).toBeEnabled();
+  await shot(page, info, 'help-sweep-unfinished');
+  await page.uncheck('#chk-sweep-abandon');
+  await expect(page.locator('#btn-sweep-send')).toBeDisabled();
+  expect(fake.stats.postTxContentTypes.length).toBe(2);
+
+  // 取り出そうとすると、途中であることと再開の方法を示す
+  // Trying to open shows that it is unfinished and how to resume
+  await page.click('#mode-open');
+  const w = fx.words.split(' ');
+  for (let i = 0; i < 24; i++) await page.fill(`#rec-w-${i + 1}`, w[i]);
+  await recUseFake(page);
+  await page.click('#btn-recover');
+  await expect(page.locator('#rec-status')).toContainText('書き込みが途中で止まっています');
+  await expect(page.locator('#rec-status')).not.toContainText('見つかりませんでした');
+  await shot(page, info, 'open-2-unfinished');
+
+  // 再開して完成させると、確認の追加なしで取り戻せる
+  // After resuming and completing, the funds can be taken back without the extra confirmation
+  await plan();
+  await page.click('#btn-sweep-resume');
+  await expect(page.locator('#hv-resume')).toBeVisible();
+  await page.setInputFiles('#resume-file', { name: 'x.thtxs.txt', mimeType: 'text/plain', buffer: Buffer.from(fx.thtxs) });
+  await page.click('#btn-resume');
+  await expect(page.locator('#resume-status')).toContainText('止まっていた 3 件を送りました');
+  fake.mine(1);
+  await plan();
+  await expect(page.locator('#sweep-plan-status')).not.toContainText('注意');
+  await expect(page.locator('#sweep-abandon-area')).toBeHidden();
+  await page.check('#chk-sweep');
+  await page.click('#btn-sweep-send');
+  await expect(page.locator('#sweep-status')).toContainText('取り戻しました');
+});
+
+test('PU-16 取り出し：記録を見つけたあとの通信の失敗は「見つかりませんでした」と区別する', async ({ page }, info) => {
+  const fake = new FakeEsplora({ network: 'testnet4' });
+  const fx = await sealIntoFake(fake, { entropyHex: ENT_A, saltHex: SALT, containerBytes: textContainer('通信の失敗の試験'.repeat(10)) });
+  let broken = true;
+  const orig = fake.fetch;
+  fake.fetch = async (u, i) => (broken && /outspends/.test(String(u)) ? new Response('x', { status: 400, headers: { 'access-control-allow-origin': '*' } }) : orig(u, i));
+  await instrument(page, fake);
+  await page.goto(PUBLIC_URL);
+  await page.click('#mode-open');
+  const w = fx.words.split(' ');
+  for (let i = 0; i < 24; i++) await page.fill(`#rec-w-${i + 1}`, w[i]);
+  await recUseFake(page);
+  await page.click('#btn-recover');
+  await expect(page.locator('#rec-status')).toContainText('記録は見つかりましたが');
+  await expect(page.locator('#rec-status')).not.toContainText('見つかりませんでした');
+  await shot(page, info, 'open-2-fetch-failed');
+  broken = false;
+  await page.click('#btn-rec-back');
+  await page.click('#btn-recover');
+  await expect(page.locator('#rec-text')).toHaveValue('通信の失敗の試験'.repeat(10));
+});

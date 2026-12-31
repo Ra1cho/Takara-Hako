@@ -168,7 +168,7 @@ code{font-family:Consolas,ui-monospace,monospace;font-size:.92em;word-break:brea
 <div id="test-banner" hidden>TEST BUILD</div>
 <header>
   <div class="top">
-    <div class="logo" data-i18n-html="page.02">宝箱<small>Takara-Hako 1.0</small></div>
+    <div class="logo" data-i18n-html="page.02">宝箱<small>Takara-Hako 1.0.1</small></div>
     <div class="modes" role="group" aria-label="封印する・取り出すの切り替え" data-i18n-aria="page.03">
       <button id="mode-seal" type="button" class="on" aria-pressed="true" data-i18n="page.04">封印する</button>
       <button id="mode-open" type="button" aria-pressed="false" data-i18n="page.05">取り出す</button>
@@ -478,7 +478,7 @@ code{font-family:Consolas,ui-monospace,monospace;font-size:.92em;word-break:brea
     </div>
     <div id="hv-sweep" hidden>
       <h2 data-i18n="hvsweep.01">予備のお金を取り戻す</h2>
-      <p class="lead" data-i18n="hvsweep.02">封印の完了後、この宝箱の送り先に残っているお金（予備のお金など）を、ご自分のウォレットのアドレスへまとめて送ります。中身の記録には影響しません。</p>
+      <p class="lead" data-i18n="hvsweep.02">封印の完了後、この宝箱の送り先に残っているお金（予備のお金など）を、ご自分のウォレットのアドレスへまとめて送ります。封印が完了した宝箱の中身には影響しません。封印の途中では使わないでください。</p>
       <div id="sweep-words-area">
         <label class="f" for="sweep-words" data-i18n="sweepwordsarea.01">24 単語（空白で区切って入力）</label>
         <textarea id="sweep-words" style="height:80px" autocomplete="off" spellcheck="false"></textarea>
@@ -493,6 +493,10 @@ code{font-family:Consolas,ui-monospace,monospace;font-size:.92em;word-break:brea
       </details>
       <div id="sweep-plan-status" class="msg" aria-live="polite"></div>
       <div class="btns left"><button id="btn-sweep-plan" type="button" class="btn" data-i18n="hvsweep.07">内容を確認</button></div>
+      <div id="sweep-abandon-area" hidden>
+        <div class="btns left"><button id="btn-sweep-resume" type="button" class="btn" data-i18n="sweepabandon.01">送信の再開へ進む</button></div>
+        <label class="check"><input type="checkbox" id="chk-sweep-abandon"> <span data-i18n="sweepabandon.02">この宝箱の完成をあきらめて、お金を取り戻します（中身を取り出せなくなることがあります）</span></label>
+      </div>
       <label class="check"><input type="checkbox" id="chk-sweep" disabled> <span data-i18n="hvsweep.08">受け取るアドレスと金額を確認しました（送ったら取り消せません）</span></label>
       <div id="sweep-status" class="msg" aria-live="polite"></div>
       <div class="btns"><button id="btn-sweep-send" type="button" class="btn primary" disabled data-i18n="hvsweep.09">取り戻す</button></div>

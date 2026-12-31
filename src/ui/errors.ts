@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Ra1cho
 import { EsploraHttpError } from '../network/esplora';
+import { RecordFetchError } from '../engine/recoverer';
 import { L, Msg } from './msg';
 
 /**
@@ -18,6 +19,9 @@ export function friendlyError(e: unknown): string {
 }
 
 export function friendlyErrorMsg(e: unknown): Msg {
+  // 記録は見つかったが続きを取得できなかったとき: 通信の失敗の理由を示す
+  // Record found but the rest could not be fetched: show the reason for the communication failure
+  if (e instanceof RecordFetchError) return friendlyErrorMsg(e.cause);
   const msg = e instanceof Error ? e.message : String(e);
   const status = e instanceof EsploraHttpError ? e.status : /HTTP (\d{3})/.exec(msg)?.[1] ? Number(/HTTP (\d{3})/.exec(msg)![1]) : undefined;
 
@@ -72,6 +76,16 @@ export function friendlyErrorMsg(e: unknown): Msg {
     return L(
       '宛先が宝箱の入金アドレスと同じです。通常のウォレットのアドレスを指定してください。',
       "The destination is the vault's own deposit address. Please enter an address from your regular wallet."
+    );
+  if (/already pay the target fee rate/.test(msg))
+    return L(
+      'いまの手数料は、すでに目標の手数料率に届いています。早める必要はありません。',
+      'The current fee already meets the target fee rate. There is no need to speed up.'
+    );
+  if (/may make this seal impossible to complete/.test(msg))
+    return L(
+      '封印が終わっていないため、送金しませんでした。もう一度「内容を確認」を押してください。',
+      'Nothing was sent, because the seal is not finished. Please press "Review" again.'
     );
   if (/No confirmed UTXO worth sweeping|No UTXOs to sweep/.test(msg))
     return L('回収できる残高（承認済みで手数料に見合うもの）がありません。', 'There is no balance to get back (confirmed and worth the fee).');

@@ -34,6 +34,19 @@ export interface RecoveryScanProgress {
   elapsedMs: number;
 }
 
+/**
+ * 記録（ヘッダー）は見つかったが、続きの取得で通信に失敗した。「記録がない」とは区別して知らせる（Format 1 の 9 章）。
+ * A record (header) was found, but fetching the rest failed. Reported separately from "no record" (Format 1, chapter 9).
+ */
+export class RecordFetchError extends Error {
+  readonly cause: unknown;
+  constructor(readonly rootTxid: string, cause: unknown) {
+    super(`Record found but the rest could not be fetched: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = 'RecordFetchError';
+    this.cause = cause;
+  }
+}
+
 export type PathARecoveryOutcome =
   | {
       status: 'recovered';
@@ -51,6 +64,9 @@ export type PathARecoveryOutcome =
   | {
       status: 'not_found';
       hadCandidateDecryptFailure: boolean;
+      /** この鍵で書かれたヘッダーはあるが、続きがまだ書き込まれていない（封印が途中） */
+      /** A header written with this key exists, but what follows has not been written yet (unfinished seal) */
+      hasIncompleteChain: boolean;
       progress: RecoveryScanProgress;
     };
 
@@ -60,10 +76,21 @@ async function collectAndDecryptOnlineCandidate(params: {
   fundingSpkHex: string;
   headerTx: EsploraTxJson;
   headerCell: Uint8Array;
+  /** 続きの TX がまだ存在しない（書き込みが途中）と分かったときに呼ぶ */
+  /** Called when the next TX is found not to exist yet (writing stopped partway) */
+  onIncomplete?: () => void;
 }): Promise<VaultRecoveryItem | null> {
   const { client, entropy32, fundingSpkHex, headerTx, headerCell } = params;
   const ctLen = headerCell[4] | (headerCell[5] << 8);
   const totalCells = txCountForCtLen(ctLen);
+
+  const fetchPart = async <T>(f: () => Promise<T>): Promise<T> => {
+    try {
+      return await f();
+    } catch (e) {
+      throw new RecordFetchError(headerTx.txid, e);
+    }
+  };
 
   const cells: Uint8Array[] = [headerCell];
   const txids: string[] = [headerTx.txid];
@@ -72,15 +99,19 @@ async function collectAndDecryptOnlineCandidate(params: {
   let remainingCt = ctLen - Math.min(ctLen, LIMITS.HEADER_CT_CAP);
 
   for (let expectedIndex = 1; expectedIndex < totalCells; expectedIndex++) {
-    const outspends = await client.getOutspends(prevTxid);
+    const outspends = await fetchPart(() => client.getOutspends(prevTxid));
     const spend1 = outspends[1];
     if (!spend1 || !spend1.spent || !spend1.txid) {
+      params.onIncomplete?.();
       return null; // 未完の鎖
                    // Incomplete chain
     }
-    const childTxJson = await client.getTx(spend1.txid);
-    const childChainTx = esploraTxToChainTx(childTxJson);
-    if (!childChainTx) return null;
+    const childTxid = spend1.txid;
+    const childChainTx = await fetchPart(async () => {
+      const t = esploraTxToChainTx(await client.getTx(childTxid));
+      if (!t) throw new Error('Missing prevout data in node response');
+      return t;
+    });
 
     const wantLen = Math.min(LIMITS.DATA_CT_CAP, remainingCt);
     const dataCell = checkDataTx(childChainTx, prevTxid, fundingSpkHex, expectedIndex, wantLen);
@@ -214,6 +245,8 @@ export async function recoverByWords(params: {
 
   const allRecovered: VaultRecoveryItem[] = [];
   let hadCandidateDecryptFailure = false;
+  let hasIncompleteChain = false;
+  let fetchError: RecordFetchError | null = null;
 
   for (const cand of candidateHeaders) {
     try {
@@ -223,16 +256,23 @@ export async function recoverByWords(params: {
         fundingSpkHex: account.scriptPubKeyHex,
         headerTx: cand.tx,
         headerCell: cand.cell,
+        onIncomplete: () => {
+          hasIncompleteChain = true;
+        },
       });
       if (item) {
         allRecovered.push(item);
       } else {
         hadCandidateDecryptFailure = true;
       }
-    } catch {
-      hadCandidateDecryptFailure = true;
+    } catch (e) {
+      if (e instanceof RecordFetchError) fetchError ??= e;
+      else hadCandidateDecryptFailure = true;
     }
   }
+  // 記録があるのに通信の失敗で読めないときは、「見つからない」「ページ上限」にせず失敗として投げる
+  // When a record exists but cannot be read because of a communication failure, throw instead of reporting "not found" or "page limit"
+  if (allRecovered.length === 0 && fetchError) throw fetchError;
 
   const progress: RecoveryScanProgress = {
     pagesFetched,
@@ -263,6 +303,7 @@ export async function recoverByWords(params: {
   return {
     status: 'not_found',
     hadCandidateDecryptFailure,
+    hasIncompleteChain,
     progress,
   };
 }
@@ -286,7 +327,13 @@ export type MultiNetworkOutcome = {
       /** Remaining networks to search after this one with "Continue" */
       remaining: VaultNetwork[];
     }
-  | { status: 'not_found' }
+  | {
+      status: 'not_found';
+      /** 書き込みが途中の記録があったネットワーク */
+      /** Networks where an unfinished record was found */
+      incomplete: VaultNetwork[];
+    }
+  | { status: 'fetch_failed'; network: VaultNetwork; error: RecordFetchError }
   | { status: 'cancelled' }
 );
 
@@ -299,6 +346,8 @@ export type MultiNetworkOutcome = {
  *   `formatKnown: false` is returned (the UI explains that "it may have been made with a newer version of Takara-Hako").
  * - 見つかったところで止め、以降のネットワークは照会しない。ページ上限に達したら、そこで止めて残りを返す。
  * - Stops once found and does not query later networks. When the page limit is reached, stops there and returns the rest.
+ * - 記録は見つかったが続きを取得できなかったときは、そこで止めて `fetch_failed` を返す（「見つからない」にしない）。
+ * - When a record was found but the rest could not be fetched, stops there and returns `fetch_failed` (never "not found").
  * - 接続できなかったネットワークは `failed` に記録して次へ進む。ただし探すネットワークが 1 つだけのときは、例外をそのまま投げる。
  * - Networks that cannot be reached are recorded in `failed` and the search moves on. But when there is only one network to search, the exception is thrown as is.
  * - `startCursorConfirmedTxid` は最初のネットワークにだけ使う（「さらに続ける」の再開。再開では `autoOrder` を切り、残りの順をそのまま渡す）。
@@ -330,6 +379,7 @@ export async function recoverByWordsAcrossNetworks(params: {
   const single = order.length === 1;
   const searched: VaultNetwork[] = [];
   const failed: { network: VaultNetwork; error: unknown }[] = [];
+  const incomplete: VaultNetwork[] = [];
   const done = (r: MultiNetworkOutcome) => ({ ...r, order, formatKnown });
   for (let i = 0; i < order.length; i++) {
     const network = order[i];
@@ -348,6 +398,7 @@ export async function recoverByWordsAcrossNetworks(params: {
       });
     } catch (e) {
       if (params.isCancelled?.()) return done({ status: 'cancelled', searched, failed });
+      if (e instanceof RecordFetchError) return done({ status: 'fetch_failed', network, error: e, searched, failed });
       if (single) throw e;
       failed.push({ network, error: e });
       continue;
@@ -357,8 +408,9 @@ export async function recoverByWordsAcrossNetworks(params: {
     if (out.status === 'page_limit_reached') {
       return done({ status: 'page_limit_reached', network, outcome: out, remaining: order.slice(i + 1), searched, failed });
     }
+    if (out.hasIncompleteChain) incomplete.push(network);
   }
-  return done({ status: 'not_found', searched, failed });
+  return done({ status: 'not_found', incomplete, searched, failed });
 }
 
 /**

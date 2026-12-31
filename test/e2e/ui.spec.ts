@@ -84,12 +84,12 @@ test('B-02 復元欄は 24 単語だけ（Root TXID・ファイル・ブロッ�
                                                            // Inside the advanced settings
   await page.fill('#rec-words', fx.words);
   await page.click('#btn-recover');
-  // 既定の接続先はすべて遮断しているので見つからない。mainnet → testnet4 → signet の順に探したことを確かめる
-  // All default endpoints are blocked, so nothing is found. Check that it searched in the order mainnet → testnet4 → signet
+  // 既定の接続先はすべて遮断しているので「探しきれませんでした」になる（1.0.1。「見つからない」とは言わない）。mainnet → testnet4 → signet の順に探したことを確かめる
+  // All default endpoints are blocked, so the search is reported as not completed (1.0.1; it does not say "not found"). Check that it searched in the order mainnet → testnet4 → signet
   const st = page.locator('#rec-status');
   // 遮断された接続先は再試行してから次へ進むので、3 つ分の時間がかかる
   // Blocked endpoints are retried before moving on, so it takes the time of three
-  await expect(st).toContainText('見つかりませんでした', { timeout: 60_000 });
+  await expect(st).toContainText('探しきれませんでした', { timeout: 60_000 });
   await expect(st).toContainText('原因は断定できません');
   await expect(st).toContainText('接続できなかったネットワーク: mainnet');
   // ENT_A の先頭 0x3e は 1.0 の識別子ではないので、案内のうえ 1.0 の方法で探す
@@ -351,7 +351,7 @@ test('B-11 F-ID 1 語目がテスト用の 24 単語は、テスト用ネット�
   await page.fill('#rec-words', fx.words);
   await page.click('#btn-recover');
   const st = page.locator('#rec-status');
-  await expect(st).toContainText('見つかりませんでした', { timeout: 60_000 });
+  await expect(st).toContainText('探しきれませんでした', { timeout: 60_000 });
   await expect(st).not.toContainText('新しい版');
   const order = mon.requests.map((r) => (/testnet4/.test(r.url) ? 'testnet4' : /signet/.test(r.url) ? 'signet' : 'mainnet'));
   const firsts = order.filter((n, i) => order.indexOf(n) === i);

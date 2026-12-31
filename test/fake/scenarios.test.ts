@@ -665,14 +665,131 @@ describe('F-12 CPFP とスイープ（保守）', () => {
     const other = fundingKeyToAccount(await deriveFundingKey(words24ToEntropy32(
       'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art'
     )), 'testnet4');
-    await expect(planAndSendSweep({ client, account, network: 'testnet4', recipientAddress: account.address, rateMilli: 1000 })).rejects.toThrow(/different/);
-    await expect(planAndSendSweep({ client, account, network: 'testnet4', recipientAddress: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', rateMilli: 1000 })).rejects.toThrow();
-    const r = await planAndSendSweep({ client, account, network: 'testnet4', recipientAddress: other.address, rateMilli: 1000 });
+    await expect(planAndSendSweep({ client, words24: sealed.words, network: 'testnet4', recipientAddress: account.address, rateMilli: 1000 })).rejects.toThrow(/different/);
+    await expect(planAndSendSweep({ client, words24: sealed.words, network: 'testnet4', recipientAddress: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', rateMilli: 1000 })).rejects.toThrow();
+    const r = await planAndSendSweep({ client, words24: sealed.words, network: 'testnet4', recipientAddress: other.address, rateMilli: 1000 });
+    expect(r.risk).toBe('none');
     expect(r.inputCount).toBe(1);
     expect(r.skippedUneconomic).toBe(1);
     expect(r.skippedUnconfirmed).toBe(1);
     const tx = await client.getTx(r.txid!);
     expect(tx.vout[0].scriptpubkey).toBe(other.scriptPubKeyHex);
     expect(tx.vout[0].value).toBe(sealed.tailChange - r.fee);
+  });
+});
+
+describe('F-20 封印が途中のときのスイープ（1.0.1）', () => {
+  const OTHER = fundingKeyToAccount(new Uint8Array(32).fill(7), 'testnet4').address;
+  const partial = async (sent: number) => {
+    const { fake, client } = newEnv();
+    const s = await sealDeterministic(fake, client, { payload: payload(300), name: 'a.bin', broadcast: false });
+    expect(s.rawTxHex.length).toBe(5);
+    if (sent > 0) await broadcastOrResumeRawTxs({ client, rawTxHex: s.rawTxHex.slice(0, sent), interTxDelayMs: 0 });
+    fake.mine(1);
+    const { planAndSendSweep } = await import('../../src/engine/maintenance');
+    const sweep = (o: { dryRun?: boolean; abandonUnfinishedSeal?: boolean } = {}) =>
+      planAndSendSweep({ client, words24: s.words, network: 'testnet4', recipientAddress: OTHER, rateMilli: 1000, ...o });
+    return { fake, client, s, sweep };
+  };
+  for (const sent of [1, 2, 4]) {
+    it(`5 件中 ${sent} 件で止まった鎖: 既定では送らず、そのあと再送と復元ができる`, async () => {
+      const { fake, client, s, sweep } = await partial(sent);
+      expect((await sweep({ dryRun: true })).risk).toBe('incomplete');
+      const posts = fake.stats.postTxContentTypes.length;
+      await expect(sweep()).rejects.toThrow(/impossible to complete/);
+      expect(fake.stats.postTxContentTypes.length).toBe(posts);
+      const r = await resumeFromThtxsText({ client, thtxsText: s.thtxsText, interTxDelayMs: 0 });
+      expect(r.broadcastedCount).toBe(5 - sent);
+      fake.mine(1);
+      expect((await recoverByWords({ client, words24: s.words, network: 'testnet4' })).status).toBe('recovered');
+      // 完成したあとは、確認なしで取り戻せる
+      // Once complete, the funds can be taken back without the extra confirmation
+      expect((await sweep()).risk).toBe('none');
+    });
+  }
+  it('完成をあきらめると明示すれば、資金を取り戻せる', async () => {
+    const { client, s, sweep } = await partial(2);
+    const r = await sweep({ abandonUnfinishedSeal: true });
+    expect(r.txid).toBeTruthy();
+    await expect(resumeFromThtxsText({ client, thtxsText: s.thtxsText, interTxDelayMs: 0 })).rejects.toThrow(/400/);
+    // 控えファイルと 24 単語があれば、オフラインでは読める
+    // With the backup file and the 24 words, it can still be read offline
+    const c = await recoverOfflineFromThtxs({ words24: s.words, thtxsText: s.thtxsText, network: 'testnet4' });
+    expect(c.item.container.rawDecrypted).toEqual(s.container);
+  });
+  it('まだ何も書き込んでいない入金: no_record として止め、明示すれば返金できる', async () => {
+    const { sweep } = await partial(0);
+    expect((await sweep({ dryRun: true })).risk).toBe('no_record');
+    await expect(sweep()).rejects.toThrow(/impossible to complete/);
+    expect((await sweep({ abandonUnfinishedSeal: true })).txid).toBeTruthy();
+  });
+  it('確かめる途中で通信に失敗したら、送らない', async () => {
+    const { fake, s } = await partial(2);
+    const { planAndSendSweep } = await import('../../src/engine/maintenance');
+    const client = makeClient(fake, {
+      maxRetriesPerEndpoint: 1,
+      fetchImpl: async (u, i) => (/outspends/.test(String(u)) ? new Response('x', { status: 503 }) : fake.fetch(u, i)),
+    });
+    const posts = fake.stats.postTxContentTypes.length;
+    await expect(planAndSendSweep({ client, words24: s.words, network: 'testnet4', recipientAddress: OTHER, rateMilli: 1000 })).rejects.toThrow(/could not be fetched/);
+    expect(fake.stats.postTxContentTypes.length).toBe(posts);
+  });
+  it('接続先の間で状態がずれ、途中の鎖の出力が未使用と出たら完成とみなさない', async () => {
+    const { assessSweepRisk } = await import('../../src/engine/maintenance');
+    const { fake, client } = newEnv();
+    const s = await sealDeterministic(fake, client, { payload: payload(300) });
+    const at = (i: number) => assessSweepRisk({ client, words24: s.words, network: 'testnet4', utxos: [{ txid: s.txids[i], vout: 1 }] });
+    expect(await at(1)).toBe('incomplete');
+    expect(await at(4)).toBe('none');
+  });
+});
+
+describe('F-21 記録を見つけたあとの通信の失敗（1.0.1）', () => {
+  const setup = async (bad: RegExp, status = 503) => {
+    const { fake, client } = newEnv();
+    const s = await sealDeterministic(fake, client, { payload: payload(300), name: 'a.bin' });
+    const broken = makeClient(fake, {
+      maxRetriesPerEndpoint: 1,
+      fetchImpl: async (u, i) => (bad.test(String(u)) ? new Response('x', { status }) : fake.fetch(u, i)),
+    });
+    return { s, client, broken };
+  };
+  for (const [name, bad, status] of [['outspends が 503', /outspends/, 503], ['/tx/:id が 503', /\/tx\/[0-9a-f]{64}$/, 503], ['/tx/:id が 404', /\/tx\/[0-9a-f]{64}$/, 404]] as const) {
+    it(`${name}: 「見つからない」にせず、記録の番号つきで失敗を返す`, async () => {
+      const { s, client, broken } = await setup(bad, status);
+      await expect(recoverByWords({ client: broken, words24: s.words, network: 'testnet4' })).rejects.toMatchObject({ name: 'RecordFetchError', rootTxid: s.rootTxid });
+      const { recoverByWordsAcrossNetworks } = await import('../../src/engine/recoverer');
+      const m = await recoverByWordsAcrossNetworks({ words24: s.words, networks: ['testnet4', 'signet'], clientFor: () => broken });
+      expect(m.status).toBe('fetch_failed');
+      if (m.status === 'fetch_failed') expect([m.network, m.error.rootTxid]).toEqual(['testnet4', s.rootTxid]);
+      expect((await recoverByWords({ client, words24: s.words, network: 'testnet4' })).status).toBe('recovered');
+    });
+  }
+  it('書き込みが途中の記録は not_found に hasIncompleteChain を付ける', async () => {
+    const { fake, client } = newEnv();
+    const s = await sealDeterministic(fake, client, { payload: payload(300), broadcast: false });
+    await broadcastOrResumeRawTxs({ client, rawTxHex: s.rawTxHex.slice(0, 2), interTxDelayMs: 0 });
+    fake.mine(1);
+    expect(await recoverByWords({ client, words24: s.words, network: 'testnet4' })).toMatchObject({ status: 'not_found', hasIncompleteChain: true });
+  });
+});
+
+describe('F-22 CPFP 子 TX の手数料の下限（1.0.1）', () => {
+  it('差が 1〜109 sats なら 110 sats に引き上げ、0 以下なら不要とし、下限未満の計画は送らない', async () => {
+    const { planCpfp, sendCpfp, accountFromWords, CPFP_MIN_CHILD_FEE } = await import('../../src/engine/maintenance');
+    const { fake, client } = newEnv();
+    const s = await sealDeterministic(fake, client, { payload: payload(300), mine: false });
+    const account = await accountFromWords(s.words, 'testnet4');
+    const plan = (rTargetMilli: number) => planCpfp({ client, thtxsText: s.thtxsText, fundingSpkHex: account.scriptPubKeyHex, rTargetMilli });
+    const p = await plan(1000);
+    const raw = Math.ceil(p.unconfirmedVsize + 110) - p.unconfirmedPaidFees;
+    expect(raw).toBeGreaterThan(0);
+    expect(raw).toBeLessThan(110);
+    expect(CPFP_MIN_CHILD_FEE).toBe(110);
+    expect(p.childFee).toBe(110);
+    await expect(plan(500)).rejects.toThrow(/already pay/);
+    expect((await plan(2000)).childFee).toBe(2 * (p.unconfirmedVsize + 110) - p.unconfirmedPaidFees);
+    await expect(sendCpfp({ client, account, network: 'testnet4', plan: { ...p, childFee: 109 } })).rejects.toThrow(/below the minimum/);
+    expect((await sendCpfp({ client, account, network: 'testnet4', plan: p })).fee).toBe(110);
   });
 });

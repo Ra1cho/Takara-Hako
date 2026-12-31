@@ -11,8 +11,8 @@
 export const EN_TEMPLATE: Record<string, string> = {
   // 宝箱 Takara-Hako 1.0
   "page.01": "Takara-Hako 1.0",
-  // 宝箱<small>Takara-Hako 1.0</small>
-  "page.02": "Takara-Hako<small>1.0</small>",
+  // 宝箱<small>Takara-Hako 1.0.1</small>
+  "page.02": "Takara-Hako<small>1.0.1</small>",
   // 封印する・取り出すの切り替え
   "page.03": "Switch between Seal and Open",
   // 封印する
@@ -305,8 +305,8 @@ export const EN_TEMPLATE: Record<string, string> = {
   "hvcpfp.09": "Speed up confirmation",
   // 予備のお金を取り戻す
   "hvsweep.01": "Get your reserve funds back",
-  // 封印の完了後、この宝箱の送り先に残っているお金（予備のお金など）を、ご自分のウォレットのアドレスへまとめて送ります。中身の記録には影響しません。
-  "hvsweep.02": "After sealing is complete, this sends the money left at this vault's deposit address (such as the reserve funds) to an address in your own wallet. It does not affect the recorded contents.",
+  // 封印の完了後、この宝箱の送り先に残っているお金（予備のお金など）を、ご自分のウォレットのアドレスへまとめて送ります。封印が完了した宝箱の中身には影響しません。封印の途中では使わないでください。
+  "hvsweep.02": "After sealing is complete, this sends the money left at this vault's deposit address (such as the reserve funds) to an address in your own wallet. It does not affect the contents of a vault that finished sealing. Do not use it while sealing is unfinished.",
   // 24 単語（空白で区切って入力）
   "sweepwordsarea.01": "24 words (separated by spaces)",
   // いま封印した宝箱の 24 単語を使います（入力は不要です）。
@@ -321,6 +321,10 @@ export const EN_TEMPLATE: Record<string, string> = {
   "hvsweep.06": "Auto",
   // 内容を確認
   "hvsweep.07": "Review",
+  // 送信の再開へ進む
+  "sweepabandon.01": "Go to resume sending",
+  // この宝箱の完成をあきらめて、お金を取り戻します（中身を取り出せなくなることがあります）
+  "sweepabandon.02": "I give up finishing this vault and take the money back (it may become impossible to open)",
   // 受け取るアドレスと金額を確認しました（送ったら取り消せません）
   "hvsweep.08": "I have checked the receiving address and amount (cannot be undone once sent)",
   // 取り戻す

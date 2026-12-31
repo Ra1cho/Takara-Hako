@@ -4,11 +4,11 @@ You can build `takara-hako-public.html` from source and get exactly the same byt
 
 ## Expected result
 
-Release `v1.0.0`:
+Release `v1.0.1`:
 
 ```text
-9a78b720ecfd474ee7f98375752b5b08cb0e6fcef079d2fa2c37fa58f83d3aa7  takara-hako-public.html
-b4a124ad9568a8182990b40acd821421c43f1d0bde6ac06878c78ba5679a6304  takara-hako.html
+1f64b4eb9174a58d17f2253f625a083ba1308609fafe614d47446f16c3cbaa0a  takara-hako-public.html
+8b07a2dc0b07b9cd0cfac2c563fd7084a64a4f66b000ad3535b9d83167e9f8fc  takara-hako.html
 ```
 
 `takara-hako-public.html` is the app for general use. `takara-hako.html` is the developer interface, in Japanese only, built from the same engine.
@@ -20,7 +20,7 @@ You need Git and Node.js 26.14.0, which includes npm.
 ```sh
 git clone https://github.com/Ra1cho/Takara-Hako.git
 cd Takara-Hako
-git checkout v1.0.0
+git checkout v1.0.1
 npm ci
 npm run build:public
 npm run build
@@ -46,7 +46,7 @@ The build is [`scripts/build-single-html.mjs`](scripts/build-single-html.mjs). I
 
 ## If the hash does not match
 
-1. Check that `git status` shows no changes and that you are on the tag `v1.0.0`.
+1. Check that `git status` shows no changes and that you are on the tag `v1.0.1`.
 2. Check that the templates use LF. `git ls-files --eol src` should show `w/lf` on every line.
 3. Delete `node_modules` and run `npm ci` again.
 4. Try the Node.js version listed above.

@@ -581,7 +581,15 @@ function initMaintenance() {
 
   // 送る前に入力数・手数料・受取額を表示する（4.4）。「内容を確認」が成功するまで確認のチェックは押せない（DRAFT 8.10）
   // Show the input count, fee and amount received before sending (4.4). The confirmation checkbox cannot be checked until "Check details" succeeds (DRAFT 8.10)
+  let sweepRisky = false;
+  const updateSweepSend = () => {
+    $<HTMLButtonElement>('btn-sweep-send').disabled =
+      !$<HTMLInputElement>('chk-sweep').checked || (sweepRisky && !$<HTMLInputElement>('chk-sweep-abandon').checked);
+  };
   const resetSweep = () => {
+    sweepRisky = false;
+    $('sweep-abandon-area').hidden = true;
+    $<HTMLInputElement>('chk-sweep-abandon').checked = false;
     $<HTMLInputElement>('chk-sweep').checked = false;
     $<HTMLInputElement>('chk-sweep').disabled = true;
     $<HTMLButtonElement>('btn-sweep-send').disabled = true;
@@ -593,22 +601,30 @@ function initMaintenance() {
     const st = $('sweep-status');
     try {
       const network = mtNet();
-      const account = await accountFromWords(words(), network);
       const recipient = $<HTMLInputElement>('mt-recipient').value.trim();
       if (!recipient) throw new Error('宛先アドレスを入力してください');
       const r = await planAndSendSweep({
         client: makeClient(network, 'mt'),
-        account,
+        words24: words(),
         network,
         recipientAddress: recipient,
         rateMilli: parseRateMilli($<HTMLInputElement>('mt-sweep-rate').value),
         dryRun,
+        abandonUnfinishedSeal: !dryRun && sweepRisky && $<HTMLInputElement>('chk-sweep-abandon').checked,
       });
       const detail = `入力 ${r.inputCount} 個 / 手数料 ${r.fee} sats / 受取額 ${r.outputValue} sats（${satsToBtcString(r.outputValue)} BTC）→ ${recipient}` +
         (r.skippedUneconomic ? ` / 手数料に見合わない UTXO ${r.skippedUneconomic} 個は残します` : '') +
         (r.skippedUnconfirmed ? ` / 未承認の UTXO ${r.skippedUnconfirmed} 個は残します` : '');
       if (dryRun) {
-        setStatus(st, `確認: ${detail}`, 'info');
+        sweepRisky = r.risk !== 'none';
+        $('sweep-abandon-area').hidden = !sweepRisky;
+        setStatus(
+          st,
+          (sweepRisky
+            ? `注意: この宝箱の封印は完成していません（${r.risk}）。いまスイープすると、残りの TX を送れなくなり、24 単語で復元できなくなることがあります。続ける場合は再送信を先に試してください。\n`
+            : '') + `確認: ${detail}`,
+          sweepRisky ? 'warn' : 'info'
+        );
         $<HTMLInputElement>('chk-sweep').disabled = false;
       } else {
         setStatus(st, `スイープを送信しました: ${r.txid}。${detail}`, 'ok');
@@ -623,10 +639,9 @@ function initMaintenance() {
     resetSweep();
     await runSweep(true);
   });
-  $<HTMLInputElement>('chk-sweep').addEventListener('change', (ev) => {
-    $<HTMLButtonElement>('btn-sweep-send').disabled = !(ev.target as HTMLInputElement).checked;
-  });
-  onAsync('btn-sweep-send', () => runSweep(false), () => $<HTMLInputElement>('chk-sweep').checked);
+  $('chk-sweep').addEventListener('change', updateSweepSend);
+  $('chk-sweep-abandon').addEventListener('change', updateSweepSend);
+  onAsync('btn-sweep-send', () => runSweep(false), () => $<HTMLInputElement>('chk-sweep').checked && (!sweepRisky || $<HTMLInputElement>('chk-sweep-abandon').checked));
 }
 
 // ---------------------------------------------------------------- 復元
@@ -726,9 +741,25 @@ async function runPathA(params: { words: string; networks: VaultNetwork[]; autoO
     );
     return;
   }
+  if (r.status === 'fetch_failed') {
+    setStatus(
+      st,
+      `${notice}記録は見つかりましたが、続きの取得で通信に失敗しました（${r.network}、Root TXID ${r.error.rootTxid}）: ${friendlyError(r.error)}`,
+      'err'
+    );
+    return;
+  }
+  if (r.status === 'not_found' && r.incomplete.length) {
+    setStatus(
+      st,
+      `${notice}封印の書き込みが途中の記録があります（${r.incomplete.join('、')}）。スイープはせず、送信用バックアップ（.thtxs.txt）から再送信してください。`,
+      'warn'
+    );
+    return;
+  }
   setStatus(
     st,
-    notice + '見つかりませんでした。単語違い・承認待ち・接続先の障害・ネットワーク違いなどが考えられ、原因は断定できません。' +
+    notice + (failed.length ? '探しきれませんでした。接続できなかったネットワークがあるため、記録がないとは言えません。' : '見つかりませんでした。') + '単語違い・承認待ち・接続先の障害・ネットワーク違いなどが考えられ、原因は断定できません。' +
       (failed.length ? `\n接続できなかったネットワーク: ${failed.join(' / ')}` : ''),
     'warn'
   );

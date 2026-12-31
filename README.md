@@ -6,16 +6,8 @@ Takara-Hako ("treasure box" in Japanese) encrypts a short message or small file 
 
 It is a single HTML file that you download and open in your browser. It is for small, important things, up to 1,024 bytes: a note to your family, the key points of a will, a hint that leads to something else.
 
-> [!CAUTION]
-> **Known problem in 1.0.0: do not use "Get your reserve funds back" while a seal is unfinished.**
->
-> If the writing to the blockchain stopped partway, that button can spend the money the remaining writes depend on. The box then **cannot be completed, and the 24 words alone can no longer open it.** The app does not warn you about this.
->
-> - Use the button only after sealing is complete (6 confirmations) and you have opened the box once with the 24 words.
-> - If sealing stopped partway, choose **Need help?** → **Check sealing status / resume sending** and load your send backup file.
-> - If you have already used the button on an unfinished box, keep the send backup file and the 24 words. If the file is complete, the contents can still be read from it with the [recovery tool](format/tool/takara_recover.py) (`recover --raw`).
->
-> Boxes that finished sealing are not affected. A fix is being prepared.
+> [!IMPORTANT]
+> **If you have version 1.0.0, replace it with 1.0.1 or later.** In 1.0.0, using "Get your reserve funds back" while a seal is unfinished can make the box impossible to complete, and the 24 words alone can no longer open it. Boxes that finished sealing are not affected, and the record format has not changed. If this has already happened to you, keep the send backup file and the 24 words: the contents can still be read from a complete file with the [recovery tool](format/tool/takara_recover.py) (`recover --raw`).
 
 > [!WARNING]
 > **Read this before you seal anything.**
@@ -42,7 +34,7 @@ Start with **Practice** on the first screen. It uses testnet4, a test network wh
 2. Check that its SHA-256 matches:
 
    ```text
-   9a78b720ecfd474ee7f98375752b5b08cb0e6fcef079d2fa2c37fa58f83d3aa7  takara-hako-public.html
+   1f64b4eb9174a58d17f2253f625a083ba1308609fafe614d47446f16c3cbaa0a  takara-hako-public.html
    ```
 
    | System | Command |

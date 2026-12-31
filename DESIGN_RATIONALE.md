@@ -18,7 +18,7 @@ Most of the decisions below follow from this. Anything else that a person had to
 
 **No extra passphrase.** A passphrase would be a second thing to lose, and a weak one would add little protection.
 
-**The first byte says where to look.** It records whether the box is on the real network or a test network, the generation of the search method, and the chain. The remaining 248 bits are random. This leaves the overall strength unchanged, because it is limited by the secp256k1 curve at about 128 bits.
+**The first byte says where to look.** It records whether the box is on the real network or a test network, the generation of the search method, and the chain. The remaining 248 bits are random. That is still far more than anyone could search, so the secrecy of the contents is not weakened in practice. The money at the box's address is protected by the secp256k1 curve, whose strength is about 128 bits. That limit does not apply to the contents: someone who worked out the funding key could spend the money, but could not derive the encryption key or the 24 words from it.
 
 The first byte is only a hint. If it is unknown or misleading, an opening tool must still search the other networks. A record is confirmed only by the chain rules and the authentication tag. Testnet4, signet and regtest share one value, because test networks come and go and a fixed table would become outdated.
 
@@ -50,7 +50,7 @@ The first byte is only a hint. If it is unknown or misleading, an opening tool m
 
 ## Fees
 
-**A reserve is kept in the last output.** If fees rise while the chain is waiting, the reserve pays for a child transaction that raises the fee of the whole chain. The first transaction is never replaced, because that would change its ID and every transaction after it. An unused reserve can be recovered.
+**A reserve is kept in the last output.** If fees rise while the chain is waiting, the reserve pays for a child transaction that raises the fee of the whole chain. The first transaction is never replaced, because that would change its ID and every transaction after it. An unused reserve can be recovered. While a seal is unfinished, the same output pays for the transactions that are still to be sent, so the app first checks that the box can be opened with the 24 words. If it cannot, the app asks the user to resume the seal, or to give it up explicitly, before it moves the money. It does not refuse outright, because a user who has lost the send backup file could otherwise never get the money back.
 
 **Fixed size estimates and whole-number arithmetic.** Fees are calculated from a fixed upper limit on transaction size, in thousandths of a satoshi per vbyte. This overpays slightly, but every implementation gets the same result.
 
